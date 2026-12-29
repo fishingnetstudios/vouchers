@@ -147,7 +147,7 @@
         <dependency>
             <groupId>com.ezylang</groupId>
             <artifactId>EvalEx</artifactId>
-            <version>3.4.0</version>
+            <version>3.8.0</version>
             <scope>compile</scope>
         </dependency>
         <dependency>
