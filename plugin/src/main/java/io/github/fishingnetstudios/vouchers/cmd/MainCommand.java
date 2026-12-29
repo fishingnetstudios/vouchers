@@ -4,7 +4,6 @@ import co.aikar.commands.annotation.*;
 import co.aikar.commands.BaseCommand;
 import co.aikar.commands.bukkit.contexts.OnlinePlayer;
 import co.aikar.commands.CommandHelp;
-import dev.anhcraft.palette.util.ItemUtil;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.util.ColorUtil;
 import io.github.fishingnetstudios.vouchers.Vouchers;
@@ -67,6 +66,14 @@ public class MainCommand extends BaseCommand {
         if (!scheduled) sender.sendMessage(RED + "Recipient disconnected");
     }
 
+    private static void addToInventory(Player recipient, ItemStack item) {
+        for (ItemStack leftover : recipient.getInventory().addItem(item).values()) {
+            if (!leftover.isEmpty()) {
+                recipient.getWorld().dropItem(recipient.getLocation(), leftover);
+            }
+        }
+    }
+
     private void deliver(CommandSender sender, Player recipient, String voucherId, Voucher voucher,
                          int amount, OfflinePlayer exclusivePlayer) {
         if (voucher.hasPhysicalId()) {
@@ -76,7 +83,7 @@ public class MainCommand extends BaseCommand {
                     itemStack = plugin.vouchersManager.changeExclusivity(itemStack, exclusivePlayer.getUniqueId());
                 }
                 itemStack.setAmount(1);
-                ItemUtil.addToInventory(recipient, itemStack);
+                addToInventory(recipient, itemStack);
             }
         } else {
             ItemStack itemStack = plugin.vouchersManager.buildVoucher(voucherId, voucher);
@@ -84,7 +91,7 @@ public class MainCommand extends BaseCommand {
                 itemStack = plugin.vouchersManager.changeExclusivity(itemStack, exclusivePlayer.getUniqueId());
             }
             itemStack.setAmount(amount);
-            ItemUtil.addToInventory(recipient, itemStack);
+            addToInventory(recipient, itemStack);
         }
         plugin.reply(sender, GREEN + "Given " + amount + " of " + ColorUtil.colorize(voucher.getName()) + GREEN + " to " + recipient.getName());
     }
@@ -102,7 +109,7 @@ public class MainCommand extends BaseCommand {
             }
         }
         ItemStack item = sender.getInventory().getItemInMainHand();
-        if (ItemUtil.isEmpty(item)) {
+        if (item.isEmpty()) {
             sender.sendMessage(RED + "You must have an item in your main hand");
             return;
         }

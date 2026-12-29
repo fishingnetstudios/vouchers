@@ -6,7 +6,6 @@ import com.ezylang.evalex.parser.ParseException;
 import com.jeff_media.morepersistentdatatypes.DataType;
 import dev.anhcraft.jvmkit.utils.ObjectUtil;
 import dev.anhcraft.jvmkit.utils.PresentPair;
-import dev.anhcraft.palette.util.ItemUtil;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.util.TimeUtils;
 import io.github.fishingnetstudios.vouchers.Vouchers;
@@ -154,7 +153,7 @@ public class VouchersManager {
     }
 
     public String scanVoucher(ItemStack item) {
-        if (ItemUtil.isEmpty(item))
+        if (item == null || item.isEmpty())
             return null;
         ItemMeta meta = item.getItemMeta();
         if (meta == null)
@@ -163,7 +162,7 @@ public class VouchersManager {
     }
 
     public UUID identifyExclusivity(ItemStack item) {
-        if (ItemUtil.isEmpty(item))
+        if (item == null || item.isEmpty())
             return null;
         ItemMeta meta = item.getItemMeta();
         if (meta == null)
@@ -174,7 +173,7 @@ public class VouchersManager {
     }
 
     public ItemStack changeExclusivity(ItemStack item, UUID id) {
-        if (ItemUtil.isEmpty(item))
+        if (item == null || item.isEmpty())
             return item;
         ItemMeta meta = item.getItemMeta();
         if (meta == null)
@@ -190,7 +189,7 @@ public class VouchersManager {
     }
 
     public String getPhysicalId(ItemStack item) {
-        if (ItemUtil.isEmpty(item))
+        if (item == null || item.isEmpty())
             return null;
         ItemMeta meta = item.getItemMeta();
         if (meta == null)

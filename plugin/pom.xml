@@ -43,10 +43,6 @@
                                     <shadedPattern>io.github.fishingnetstudios.vouchers.lib.bstats</shadedPattern>
                                 </relocation>
                                 <relocation>
-                                    <pattern>dev.anhcraft.palette</pattern>
-                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.palette</shadedPattern>
-                                </relocation>
-                                <relocation>
                                     <pattern>io.github.fishingnetstudios.ghe</pattern>
                                     <shadedPattern>io.github.fishingnetstudios.vouchers.lib.ghe</shadedPattern>
                                 </relocation>
@@ -115,12 +111,6 @@
             <groupId>dev.anhcraft</groupId>
             <artifactId>vouchers-api</artifactId>
             <version>${project.version}</version>
-            <scope>compile</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.github.anhcraft</groupId>
-            <artifactId>palette</artifactId>
-            <version>v1.0.9</version>
             <scope>compile</scope>
         </dependency>
         <dependency>

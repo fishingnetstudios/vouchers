@@ -1,6 +1,5 @@
 package io.github.fishingnetstudios.vouchers.listener;
 
-import dev.anhcraft.palette.util.ItemUtil;
 import io.github.fishingnetstudios.vouchers.Vouchers;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.api.event.VoucherRedeemEvent;
@@ -37,7 +36,7 @@ public class PlayerListener implements Listener {
         if (e.useItemInHand() == Event.Result.DENY && plugin.settings().main().ignoreDeniedInteract) return;
 
         ItemStack item = e.getItem();
-        if (ItemUtil.isEmpty(item)) return;
+        if (item == null || item.isEmpty()) return;
         String id = plugin.vouchersManager.scanVoucher(item);
         if (id == null) return;
 
