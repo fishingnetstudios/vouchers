@@ -1,0 +1,5 @@
+allowBuilds:
+  '@astryxdesign/core': false
+minimumReleaseAgeExclude:
+  - '@fishingnetstudios/config-docgen-static@1.0.1'
+  - '@fishingnetstudios/config-docgen-core@1.0.1'

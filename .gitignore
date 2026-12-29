@@ -96,6 +96,7 @@ $RECYCLE.BIN/
 *.lnk
 
 target/
+.pnpm-store/
 
 pom.xml.tag
 pom.xml.releaseBackup

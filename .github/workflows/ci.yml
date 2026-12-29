@@ -1,6 +1,9 @@
 name: CI
 
-on: push
+on:
+  push:
+    branches-ignore: [gh-pages]
+    tags: ['**']
 
 permissions:
   contents: read
@@ -8,6 +11,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event.deleted == false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -25,7 +29,9 @@ jobs:
         env:
           PACKAGES_USER: ${{ secrets.PACKAGES_USER || github.actor }}
           PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN || github.token }}
-        run: mvn --batch-mode --no-transfer-progress --settings .github/settings.xml verify
+        run: >-
+          mvn --batch-mode --no-transfer-progress --settings .github/settings.xml
+          verify dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 
       - name: Check the shaded plugin
         run: |
@@ -34,12 +40,112 @@ jobs:
           grep -Fxq io/github/fishingnetstudios/vouchers/Vouchers.class entries.txt
           grep -Fxq io/github/fishingnetstudios/vouchers/lib/ghe/config/ConfigLoader.class entries.txt
 
+      - name: Export configuration schemas from compiled classes
+        working-directory: configdoc
+        run: |
+          curl -fsSL --retry 3 https://github.com/fishingnetstudios/config/releases/download/v2.0.1/config-configdoc-cli-2.0.1.jar -o cli.jar
+          echo "9103e9445e86457c442ed9a3d15086929d9414c38f81d902f2ac15520ff45120  cli.jar" | sha256sum -c -
+          java -jar cli.jar --config configdoc.export.json
+          node filter-material.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: configdoc
+          path: configdoc/configdoc.json
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag' && !github.event.deleted
         with:
           name: vouchers
           path: plugin/target/Vouchers-*.jar
           if-no-files-found: error
+
+  docs:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: configdoc
+          path: configdoc
+      - uses: pnpm/action-setup@v6
+        with:
+          version: '12.29.0'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: https://npm.pkg.github.com
+          scope: '@fishingnetstudios'
+          cache: pnpm
+          cache-dependency-path: configdoc/pnpm-lock.yaml
+      - name: Install Config DocGen
+        working-directory: configdoc
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || github.token }}
+        run: pnpm install --frozen-lockfile
+      - name: Build the configuration reference
+        working-directory: configdoc
+        run: |
+          pnpm run docs:build --base "/${GITHUB_REPOSITORY#*/}/"
+          touch dist/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: configdoc/dist
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    needs: docs
+    runs-on: ubuntu-latest
+    concurrency: configdoc-pages
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: configdoc/dist
+      - name: Publish the static site to gh-pages
+        run: |
+          git add -f -- configdoc/dist
+          tree=$(git write-tree --prefix=configdoc/dist/)
+          parent=()
+          pages_ref=$(git ls-remote --heads origin refs/heads/gh-pages)
+          if [[ -n "$pages_ref" ]]; then
+            git fetch --no-tags --depth=1 origin refs/heads/gh-pages
+            if [[ "$tree" == "$(git rev-parse 'FETCH_HEAD^{tree}')" ]]; then
+              echo "The configuration reference is already up to date."
+              exit 0
+            fi
+            parent=(-p FETCH_HEAD)
+          fi
+          commit=$(git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "$tree" "${parent[@]}" -m "Publish Vouchers configuration docs from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/gh-pages"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: configdoc/dist
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
 
   release:
     if: github.ref_type == 'tag' && !github.event.deleted

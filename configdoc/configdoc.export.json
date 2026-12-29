@@ -1,0 +1,22 @@
+{
+  "configVersion": "1.0",
+  "classpath": {
+    "inputs": ["../plugin/target/classes"],
+    "dependencies": [
+      "../plugin/target/test-classes",
+      { "classpathFile": "../plugin/target/classpath.txt" }
+    ]
+  },
+  "factory": {
+    "class": "io.github.fishingnetstudios.vouchers.config.ConfigDocFactory",
+    "method": "create"
+  },
+  "discovery": {
+    "roots": [
+      "io.github.fishingnetstudios.vouchers.config.MainConfig",
+      "io.github.fishingnetstudios.vouchers.config.MessageConfig",
+      "io.github.fishingnetstudios.vouchers.config.VoucherConfig"
+    ]
+  },
+  "output": { "file": "configdoc.json" }
+}
