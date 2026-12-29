@@ -1,0 +1,68 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Test and package Vouchers
+        env:
+          PACKAGES_USER: ${{ secrets.PACKAGES_USER || github.actor }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN || github.token }}
+        run: mvn --batch-mode --no-transfer-progress --settings .github/settings.xml verify
+
+      - name: Check the shaded plugin
+        run: |
+          jar tf plugin/target/Vouchers-*.jar > entries.txt
+          grep -Fxq paper-plugin.yml entries.txt
+          grep -Fxq io/github/fishingnetstudios/vouchers/Vouchers.class entries.txt
+          grep -Fxq io/github/fishingnetstudios/vouchers/lib/ghe/config/ConfigLoader.class entries.txt
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag' && !github.event.deleted
+        with:
+          name: vouchers
+          path: plugin/target/Vouchers-*.jar
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag' && !github.event.deleted
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vouchers
+          path: dist
+
+      - name: Create release or replace the plugin asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" >/dev/null; then
+            gh release upload "$tag" dist/*.jar --clobber
+          else
+            flags=()
+            if [[ "$tag" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$tag" --verify-tag --generate-notes "${flags[@]}" dist/*.jar
+          fi
