@@ -1,8 +1,5 @@
 package io.github.fishingnetstudios.vouchers;
 
-import co.aikar.commands.BukkitCommandCompletionContext;
-import co.aikar.commands.CommandCompletions;
-import co.aikar.commands.PaperCommandManager;
 import com.jeff_media.updatechecker.UpdateChecker;
 import com.jeff_media.updatechecker.UpdateCheckSource;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
@@ -21,6 +18,7 @@ import io.github.fishingnetstudios.vouchers.util.ConfigHelper;
 import io.github.fishingnetstudios.vouchers.util.PluginLogger;
 import io.github.fishingnetstudios.ghe.config.internal.YamlNode;
 import io.github.fishingnetstudios.ghe.config.ConfigLoader;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import me.clip.placeholderapi.expansion.cloud.CloudExpansion;
 import me.clip.placeholderapi.PlaceholderAPIPlugin;
 import org.bstats.bukkit.Metrics;
@@ -112,11 +110,8 @@ public final class Vouchers extends JavaPlugin {
         publish(readFiles());
         serverDataManager.loadData();
 
-        PaperCommandManager pcm = new PaperCommandManager(this);
-        pcm.enableUnstableAPI("help");
-        pcm.registerCommand(new MainCommand(this));
-        CommandCompletions<BukkitCommandCompletionContext> cmpl = pcm.getCommandCompletions();
-        cmpl.registerAsyncCompletion("vouchers", context -> API.getVoucherIds());
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event ->
+                event.registrar().register(new MainCommand(this).build(), "Manage vouchers", List.of("vouchers")));
 
         Bukkit.getServicesManager().register(VouchersApi.class, API, this, ServicePriority.Normal);
 
