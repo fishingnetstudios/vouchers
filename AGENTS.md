@@ -76,6 +76,10 @@ bytecode. The Paper dependency determines which server symbols compile.
 
 ## Verify the affected behavior
 
+- After editing Java sources or tests, run `mvn spotless:apply` from the
+  repository root. Both modules use Google Java Format with the Google style.
+  Run `mvn spotless:check` for a read-only formatting check. The existing
+  `mvn verify` build also runs this check in CI.
 - Run `mvn verify` from the root for Java changes. For GitHub Packages access,
   see [CI](.github/workflows/ci.yml) and [Maven settings](.github/settings.xml).
   For packaging changes, inspect `plugin/target/Vouchers-*.jar` for the descriptor,

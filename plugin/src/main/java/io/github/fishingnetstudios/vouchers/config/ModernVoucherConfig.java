@@ -9,11 +9,10 @@ import org.jetbrains.annotations.Nullable;
 
 @Shape(discriminator = "customItemSchema", value = "MODERN")
 public final class ModernVoucherConfig extends VoucherConfig {
-    @Optional
-    public @Nullable ItemStackConfig customItem;
+  @Optional public @Nullable ItemStackConfig customItem;
 
-    @Override
-    public @Nullable ItemStack buildCustomItem(Material icon) {
-        return customItem == null ? null : customItem.render();
-    }
+  @Override
+  public @Nullable ItemStack buildCustomItem(Material icon) {
+    return customItem == null ? null : customItem.render();
+  }
 }

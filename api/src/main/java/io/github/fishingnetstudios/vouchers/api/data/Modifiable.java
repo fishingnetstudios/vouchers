@@ -1,9 +1,9 @@
 package io.github.fishingnetstudios.vouchers.api.data;
 
 public interface Modifiable {
-    /**
-     * Checks whether the data is dirty.
-     * @return true if the data is dirty
-     */
-    boolean isDirty();
+  /**
+   * Checks whether the data is dirty.
+   * @return true if the data is dirty
+   */
+  boolean isDirty();
 }

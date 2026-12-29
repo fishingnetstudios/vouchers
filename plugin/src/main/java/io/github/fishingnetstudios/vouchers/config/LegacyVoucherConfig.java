@@ -8,11 +8,10 @@ import org.jetbrains.annotations.Nullable;
 
 @Shape(discriminator = "customItemSchema", value = "LEGACY")
 public final class LegacyVoucherConfig extends VoucherConfig {
-    @Optional
-    public @Nullable LegacyItem customItem;
+  @Optional public @Nullable LegacyItem customItem;
 
-    @Override
-    public @Nullable ItemStack buildCustomItem(Material icon) {
-        return customItem == null ? null : customItem.build(icon);
-    }
+  @Override
+  public @Nullable ItemStack buildCustomItem(Material icon) {
+    return customItem == null ? null : customItem.build(icon);
+  }
 }

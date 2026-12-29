@@ -2,19 +2,19 @@ package io.github.fishingnetstudios.vouchers.manager;
 
 import io.github.fishingnetstudios.vouchers.Vouchers;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
-import me.clip.placeholderapi.PlaceholderAPI;
-import org.bukkit.Bukkit;
-import org.bukkit.Sound;
-import org.bukkit.entity.Player;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import me.clip.placeholderapi.PlaceholderAPI;
+import org.bukkit.Bukkit;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
 
 public class RewardExecutor {
-  private static final Pattern CONDITION_TAG_PATTERN = Pattern.compile("\\[[a-z-]+(=[A-Za-z0-9-_.]*)?]");
+  private static final Pattern CONDITION_TAG_PATTERN =
+      Pattern.compile("\\[[a-z-]+(=[A-Za-z0-9-_.]*)?]");
   private final Vouchers plugin;
 
   public RewardExecutor(Vouchers plugin) {
@@ -24,7 +24,9 @@ public class RewardExecutor {
   public List<String> prepare(Player player, String id, Voucher voucher, List<Runnable> actions) {
     List<String> executedCommands = new ArrayList<>();
 
-    plugin.debug("Executing %d rewards from '%s' for '%s'", voucher.getRewards().length, voucher.getName(), player.getName());
+    plugin.debug(
+        "Executing %d rewards from '%s' for '%s'",
+        voucher.getRewards().length, voucher.getName(), player.getName());
 
     outer:
     for (String reward : voucher.getRewards()) {
@@ -143,13 +145,15 @@ public class RewardExecutor {
     return executedCommands;
   }
 
-  private void deliver(Player player, String id, int type, boolean all, String content, long ticks) {
+  private void deliver(
+      Player player, String id, int type, boolean all, String content, long ticks) {
     if (all && type != 0) {
-      Runnable broadcast = () -> {
-        for (Player target : Bukkit.getOnlinePlayers()) {
-          target.getScheduler().run(plugin, ignored -> send(target, type, content), null);
-        }
-      };
+      Runnable broadcast =
+          () -> {
+            for (Player target : Bukkit.getOnlinePlayers()) {
+              target.getScheduler().run(plugin, ignored -> send(target, type, content), null);
+            }
+          };
       if (ticks == 0) Bukkit.getGlobalRegionScheduler().execute(plugin, broadcast);
       else Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> broadcast.run(), ticks);
       return;
@@ -159,14 +163,29 @@ public class RewardExecutor {
       return;
     }
     var uuid = player.getUniqueId();
-    Runnable skip = () -> {
-      if (type == 0) plugin.getLogger().warning("Skipped delayed player command for voucher " + id
-              + ", player " + uuid + " disconnected");
-    };
-    if (!player.getScheduler().execute(plugin, () -> {
-      if (player.isOnline() && Bukkit.getPlayer(uuid) == player) send(player, type, content);
-      else skip.run();
-    }, skip, ticks)) skip.run();
+    Runnable skip =
+        () -> {
+          if (type == 0)
+            plugin
+                .getLogger()
+                .warning(
+                    "Skipped delayed player command for voucher "
+                        + id
+                        + ", player "
+                        + uuid
+                        + " disconnected");
+        };
+    if (!player
+        .getScheduler()
+        .execute(
+            plugin,
+            () -> {
+              if (player.isOnline() && Bukkit.getPlayer(uuid) == player)
+                send(player, type, content);
+              else skip.run();
+            },
+            skip,
+            ticks)) skip.run();
   }
 
   private void send(Player player, int type, String content) {
@@ -185,9 +204,11 @@ public class RewardExecutor {
   }
 
   private void throwError(Player player, String voucher, String reward, String tag) {
-    plugin.getLogger().warning(String.format(
-      "Invalid tag '%s' in reward '%s' while '%s' is trying to claim '%s'",
-      tag, reward, player.getName(), voucher
-    ));
+    plugin
+        .getLogger()
+        .warning(
+            String.format(
+                "Invalid tag '%s' in reward '%s' while '%s' is trying to claim '%s'",
+                tag, reward, player.getName(), voucher));
   }
 }
