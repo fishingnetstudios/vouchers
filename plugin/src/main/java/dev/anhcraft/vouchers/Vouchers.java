@@ -25,6 +25,7 @@ import io.github.fishingnetstudios.ghe.config.internal.YamlNode;
 import io.github.fishingnetstudios.ghe.config.ConfigLoader;
 import me.clip.placeholderapi.expansion.cloud.CloudExpansion;
 import me.clip.placeholderapi.PlaceholderAPIPlugin;
+import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
@@ -41,11 +42,13 @@ import java.util.List;
 import java.util.Map;
 
 public final class Vouchers extends JavaPlugin {
+    private static final int BSTATS_SERVICE_ID = 36366;
     public static final int LATEST_PLAYER_DATA_VERSION = 1;
     public static final int LATEST_SERVER_DATA_VERSION = 1;
     private static Vouchers INSTANCE;
     private static VouchersApiImpl API;
     private PlaceholderAPIPlugin placeholderApi;
+    private Metrics metrics;
     public VouchersManager vouchersManager;
     public PlayerDataManager playerDataManager;
     public ServerDataManager serverDataManager;
@@ -131,6 +134,8 @@ public final class Vouchers extends JavaPlugin {
         async.runAtFixedRate(this, task -> pluginLogger.flush(), 3, 5, TimeUnit.SECONDS);
         async.runAtFixedRate(this, task -> serverDataManager.saveDataIfDirty(), 1, 10, TimeUnit.SECONDS);
         async.runAtFixedRate(this, task -> playerDataManager.checkTask(), 1, 10, TimeUnit.SECONDS);
+
+        metrics = new Metrics(this, BSTATS_SERVICE_ID);
     }
 
     private boolean isFolia() {
@@ -144,6 +149,10 @@ public final class Vouchers extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (metrics != null) {
+            metrics.shutdown();
+            metrics = null;
+        }
         Bukkit.getAsyncScheduler().cancelTasks(this);
         Bukkit.getGlobalRegionScheduler().cancelTasks(this);
         if (playerDataManager != null) playerDataManager.terminate();
