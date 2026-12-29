@@ -5,8 +5,6 @@ import co.aikar.commands.CommandCompletions;
 import co.aikar.commands.PaperCommandManager;
 import com.jeff_media.updatechecker.UpdateChecker;
 import com.jeff_media.updatechecker.UpdateCheckSource;
-import dev.anhcraft.jvmkit.utils.ReflectionUtil;
-import io.github.fishingnetstudios.vouchers.api.ApiProvider;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.api.VouchersApi;
 import io.github.fishingnetstudios.vouchers.cmd.MainCommand;
@@ -29,6 +27,7 @@ import org.bstats.bukkit.Metrics;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -119,7 +118,7 @@ public final class Vouchers extends JavaPlugin {
         CommandCompletions<BukkitCommandCompletionContext> cmpl = pcm.getCommandCompletions();
         cmpl.registerAsyncCompletion("vouchers", context -> API.getVoucherIds());
 
-        ReflectionUtil.setDeclaredStaticField(ApiProvider.class, "api", API);
+        Bukkit.getServicesManager().register(VouchersApi.class, API, this, ServicePriority.Normal);
 
         placeholderApi = PlaceholderAPIPlugin.getInstance();
 
@@ -251,9 +250,9 @@ public final class Vouchers extends JavaPlugin {
     private CompletableFuture<File> installExpansion(String name) {
         return placeholderApi.getCloudExpansionManager()
           .findCloudExpansionByName(name).map((Function<CloudExpansion, CompletableFuture<File>>) expansion -> {
-              if (!expansion.isVerified())
-                  return CompletableFuture.failedFuture(new RuntimeException("Expansion is unverified"));
-              CloudExpansion.Version version = expansion.getVersion(expansion.getLatestVersion());
+              CloudExpansion.Version version = expansion.getVersion();
+              if (version == null || !version.isVerified())
+                  return CompletableFuture.failedFuture(new IllegalStateException("Missing or unverified expansion version: " + name));
               return placeholderApi.getCloudExpansionManager().downloadExpansion(expansion, version);
           }).orElseGet(() -> CompletableFuture.failedFuture(new RuntimeException("Expansion not exists")));
     }

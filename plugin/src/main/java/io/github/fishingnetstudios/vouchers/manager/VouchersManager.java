@@ -3,9 +3,8 @@ package io.github.fishingnetstudios.vouchers.manager;
 import com.ezylang.evalex.EvaluationException;
 import com.ezylang.evalex.Expression;
 import com.ezylang.evalex.parser.ParseException;
+import com.google.common.base.MoreObjects;
 import com.jeff_media.morepersistentdatatypes.DataType;
-import dev.anhcraft.jvmkit.utils.ObjectUtil;
-import dev.anhcraft.jvmkit.utils.PresentPair;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.util.TimeUtils;
 import io.github.fishingnetstudios.vouchers.Vouchers;
@@ -18,11 +17,13 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class VouchersManager {
     private final Vouchers plugin;
     private final RewardExecutor rewardExecutor;
-    private final Map<PresentPair<UUID, String>, Long> doubleCheckQueue = new java.util.concurrent.ConcurrentHashMap<>();
+    private record ConfirmationKey(UUID playerId, String voucherId) {}
+    private final Map<ConfirmationKey, Long> doubleCheckQueue = new ConcurrentHashMap<>();
     private final NamespacedKey voucherIdentifier;
     private final NamespacedKey physicalIdentifier;
     private final NamespacedKey exclusivePlayerIdentifier;
@@ -36,7 +37,7 @@ public class VouchersManager {
     }
 
     public void cleanData(UUID player) {
-        doubleCheckQueue.keySet().removeIf(p -> p.getFirst().equals(player));
+        doubleCheckQueue.keySet().removeIf(key -> key.playerId().equals(player));
     }
 
     public Map<String, Voucher> getVouchers() {
@@ -104,13 +105,13 @@ public class VouchersManager {
         }
 
         if (voucher.shouldDoubleCheck()) {
-            PresentPair<UUID, String> p = new PresentPair<>(player.getUniqueId(), id);
-            Long v = doubleCheckQueue.get(p);
-            if (v != null && v >= System.currentTimeMillis()) {
+            var key = new ConfirmationKey(player.getUniqueId(), id);
+            Long expiresAt = doubleCheckQueue.get(key);
+            if (expiresAt != null && expiresAt >= System.currentTimeMillis()) {
                 return expectedBulkSize;
             }
             plugin.msg(player, plugin.settings().messages().doubleCheck);
-            doubleCheckQueue.put(p, System.currentTimeMillis() + plugin.settings().main().doubleCheckTimeout * 1000L);
+            doubleCheckQueue.put(key, System.currentTimeMillis() + plugin.settings().main().doubleCheckTimeout * 1000L);
             return 0;
         }
 
@@ -122,7 +123,7 @@ public class VouchersManager {
     }
 
     public void postUse(Player player, Voucher voucher, int bulkSize) {
-        for (String str : ObjectUtil.optional(voucher.getUseMessage(), plugin.settings().messages().defaultUseMessage)) {
+        for (String str : MoreObjects.firstNonNull(voucher.getUseMessage(), plugin.settings().messages().defaultUseMessage)) {
             if (str == null) continue;
             plugin.rawMsg(player, PlaceholderAPI.setPlaceholders(player, str)
                     .replace("{voucher-name}", voucher.getName())
