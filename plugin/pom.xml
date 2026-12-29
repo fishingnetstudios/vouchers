@@ -40,55 +40,55 @@
                             <relocations>
                                 <relocation>
                                     <pattern>org.bstats</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.bstats</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.bstats</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>dev.anhcraft.palette</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.palette</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.palette</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>io.github.fishingnetstudios.ghe</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.ghe</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.ghe</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>io.github.fishingnetstudios.config</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.config</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.config</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>dev.anhcraft.jvmkit</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.jvmkit</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.jvmkit</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>co.aikar.commands</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.acf</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.acf</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>co.aikar.locales</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.locales</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.locales</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.vlkan.rfos</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.rfos</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.rfos</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>org.intellij</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.intellij</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.intellij</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>org.jetbrains</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.jetbrains</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.jetbrains</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.ezylang.evalex</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.evalex</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.evalex</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.jeff_media.morepersistentdatatypes</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.mpdt</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.mpdt</shadedPattern>
                                 </relocation>
                                 <relocation>
                                     <pattern>com.jeff_media.updatechecker</pattern>
-                                    <shadedPattern>dev.anhcraft.vouchers.lib.updatechecker</shadedPattern>
+                                    <shadedPattern>io.github.fishingnetstudios.vouchers.lib.updatechecker</shadedPattern>
                                 </relocation>
                             </relocations>
                             <createDependencyReducedPom>false</createDependencyReducedPom>

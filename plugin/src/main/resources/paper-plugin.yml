@@ -1,6 +1,6 @@
 name: Vouchers
 version: '${project.version}'
-main: dev.anhcraft.vouchers.Vouchers
+main: io.github.fishingnetstudios.vouchers.Vouchers
 api-version: '1.21.4'
 dependencies:
   server:
