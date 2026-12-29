@@ -147,7 +147,36 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
+  publish-api:
+    name: Publish Vouchers API to GitHub Packages
+    if: github.ref_type == 'tag' && !github.event.deleted
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          server-id: github
+
+      # Include the API's parent POM so consumers can resolve its inherited dependencies.
+      - name: Deploy the API and its parent POM
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mvn --batch-mode --no-transfer-progress --projects api --also-make deploy \
+            "-DaltDeploymentRepository=github::https://maven.pkg.github.com/${GITHUB_REPOSITORY,,}"
+
   release:
+    name: Publish the plugin to GitHub Releases
     if: github.ref_type == 'tag' && !github.event.deleted
     needs: build
     runs-on: ubuntu-latest
