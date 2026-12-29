@@ -1,19 +1,18 @@
 package dev.anhcraft.vouchers.cmd;
 
-import co.aikar.commands.BaseCommand;
-import co.aikar.commands.CommandHelp;
 import co.aikar.commands.annotation.*;
+import co.aikar.commands.BaseCommand;
 import co.aikar.commands.bukkit.contexts.OnlinePlayer;
-import dev.anhcraft.config.bukkit.utils.ColorUtil;
+import co.aikar.commands.CommandHelp;
 import dev.anhcraft.palette.util.ItemUtil;
-import dev.anhcraft.vouchers.Vouchers;
 import dev.anhcraft.vouchers.api.entity.Voucher;
+import dev.anhcraft.vouchers.util.ColorUtil;
+import dev.anhcraft.vouchers.Vouchers;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
-
+import org.bukkit.OfflinePlayer;
 import static org.bukkit.ChatColor.*;
 
 @CommandAlias("voucher|vouchers")
@@ -61,6 +60,15 @@ public class MainCommand extends BaseCommand {
             sender.sendMessage(RED + "Voucher not found: " + voucherId);
             return;
         }
+        OfflinePlayer owner = exclusivePlayer;
+        boolean scheduled = op.player.getScheduler().execute(plugin, () ->
+                deliver(sender, op.player, voucherId, voucher, amount, owner),
+                () -> plugin.reply(sender, RED + "Recipient disconnected"), 1);
+        if (!scheduled) sender.sendMessage(RED + "Recipient disconnected");
+    }
+
+    private void deliver(CommandSender sender, Player recipient, String voucherId, Voucher voucher,
+                         int amount, OfflinePlayer exclusivePlayer) {
         if (voucher.hasPhysicalId()) {
             for (int i = 0; i < amount; i++) {
                 ItemStack itemStack = plugin.vouchersManager.buildVoucher(voucherId, voucher);
@@ -68,7 +76,7 @@ public class MainCommand extends BaseCommand {
                     itemStack = plugin.vouchersManager.changeExclusivity(itemStack, exclusivePlayer.getUniqueId());
                 }
                 itemStack.setAmount(1);
-                ItemUtil.addToInventory(op.player, itemStack);
+                ItemUtil.addToInventory(recipient, itemStack);
             }
         } else {
             ItemStack itemStack = plugin.vouchersManager.buildVoucher(voucherId, voucher);
@@ -76,9 +84,9 @@ public class MainCommand extends BaseCommand {
                 itemStack = plugin.vouchersManager.changeExclusivity(itemStack, exclusivePlayer.getUniqueId());
             }
             itemStack.setAmount(amount);
-            ItemUtil.addToInventory(op.player, itemStack);
+            ItemUtil.addToInventory(recipient, itemStack);
         }
-        sender.sendMessage(GREEN + "Given " + amount + " of " + ColorUtil.colorize(voucher.getName()) + GREEN + " to " + op.player.getName());
+        plugin.reply(sender, GREEN + "Given " + amount + " of " + ColorUtil.colorize(voucher.getName()) + GREEN + " to " + recipient.getName());
     }
 
     @Subcommand("set exclusivity")
@@ -123,11 +131,11 @@ public class MainCommand extends BaseCommand {
 
         Vouchers.getApi().requirePlayerData(reference.getUniqueId()).whenComplete((playerData, throwable) -> {
             if (throwable != null) {
-                sender.sendMessage(RED + throwable.getMessage());
+                plugin.reply(sender, RED + throwable.getMessage());
                 return;
             }
             playerData.setLastUsed(voucherId, 0);
-            sender.sendMessage(GREEN + "Cooldown reset");
+            plugin.reply(sender, GREEN + "Cooldown reset");
         });
     }
 
@@ -151,18 +159,17 @@ public class MainCommand extends BaseCommand {
 
         Vouchers.getApi().requirePlayerData(reference.getUniqueId()).whenComplete((playerData, throwable) -> {
             if (throwable != null) {
-                sender.sendMessage(RED + throwable.getMessage());
+                plugin.reply(sender, RED + throwable.getMessage());
                 return;
             }
             playerData.setUsageLimitCount(voucherId, 0);
-            sender.sendMessage(GREEN + "Usage limit reset");
+            plugin.reply(sender, GREEN + "Usage limit reset");
         });
     }
 
     @Subcommand("reload")
     @CommandPermission("vouchers.reload")
     public void reload(CommandSender sender) {
-        plugin.reload();
-        sender.sendMessage(GREEN + "Reloaded the plugin!");
+        plugin.reloadAsync(sender);
     }
 }

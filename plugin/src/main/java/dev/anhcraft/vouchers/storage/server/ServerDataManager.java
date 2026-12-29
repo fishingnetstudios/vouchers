@@ -1,13 +1,9 @@
 package dev.anhcraft.vouchers.storage.server;
 
 import dev.anhcraft.vouchers.Vouchers;
-import dev.anhcraft.vouchers.util.CompressUtils;
 import dev.anhcraft.vouchers.util.ConfigHelper;
-import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
-import java.io.IOException;
-import java.io.StringReader;
 
 public class ServerDataManager {
     private final Vouchers plugin;
@@ -26,44 +22,21 @@ public class ServerDataManager {
     }
 
     public void loadData() {
-        if (file.exists()) {
-            YamlConfiguration conf = null;
-            try {
-                conf = YamlConfiguration.loadConfiguration(new StringReader(CompressUtils.readAndDecompressString(file)));
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-
-            if (conf == null)
-                serverData = new ServerDataImpl(new ServerDataConfig());
-
-            serverData = new ServerDataImpl(ConfigHelper.load(ServerDataConfig.class, conf));
-        } else {
-            serverData = new ServerDataImpl(new ServerDataConfig());
-        }
-
-        plugin.debug("Server data loaded!");
+        serverData = new ServerDataImpl(file.exists()
+                ? ConfigHelper.read(file, ServerDataConfig.class) : new ServerDataConfig());
     }
 
-    private void saveDataIfDirty() {
-        if (serverData.internal().dirty.compareAndSet(true, false)) {
-            plugin.debug("Saving server data...");
-            YamlConfiguration conf = new YamlConfiguration();
-            ConfigHelper.save(ServerDataConfig.class, conf, serverData.internal());
-            try {
-                CompressUtils.compressAndWriteString(conf.saveToString(), file);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+    public synchronized void saveDataIfDirty() {
+        if (serverData == null || !serverData.internal().dirty.getAndSet(false)) return;
+        try {
+            ConfigHelper.write(file, serverData.snapshot());
+        } catch (RuntimeException e) {
+            serverData.internal().markDirty();
+            plugin.getLogger().log(java.util.logging.Level.SEVERE, "Server save failed", e);
         }
-    }
-
-    public void reload() {
-        plugin.getServer().getScheduler().runTaskTimerAsynchronously(plugin, this::saveDataIfDirty, 20, 200);
     }
 
     public void terminate() {
-        serverData.internal().dirty.set(true);
         saveDataIfDirty();
     }
 }

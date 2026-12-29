@@ -1,45 +1,55 @@
 package dev.anhcraft.vouchers.config;
 
-import dev.anhcraft.config.annotations.Configurable;
-import dev.anhcraft.config.annotations.Optional;
-import dev.anhcraft.config.annotations.Validation;
-import dev.anhcraft.config.bukkit.utils.ItemBuilder;
-import org.apache.commons.lang.ArrayUtils;
+import io.github.fishingnetstudios.config.meta.Discriminator;
+import io.github.fishingnetstudios.config.meta.Optional;
+import io.github.fishingnetstudios.config.meta.Validate;
 import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 
-@Configurable(keyNamingStyle = Configurable.NamingStyle.TRAIN_CASE)
-public class VoucherConfig {
-    @Validation(notNull = true)
+public abstract class VoucherConfig {
+    static final String DEFAULT_SCHEMA = "LEGACY";
+
+    @Validate("not-null")
     public String name;
 
     @Optional
-    public String[] description = ArrayUtils.EMPTY_STRING_ARRAY;
+    public String[] description = new String[0];
 
+    @Optional
     @Nullable
     public Material icon;
 
-    @Validation(notNull = true)
+    @Validate("not-null")
     public String[] rewards;
 
-    @Nullable
-    public ItemBuilder customItem;
+    @Discriminator
+    @Optional
+    public String customItemSchema = DEFAULT_SCHEMA;
 
+    public abstract @Nullable ItemStack buildCustomItem(Material icon);
+
+    @Optional
     @Nullable
     public Map<String, Integer> usageLimit;
 
+    @Optional
     @Nullable
     public Map<String, Integer> cooldown;
 
+    @Optional
     @Nullable
     public String condition;
 
+    @Optional
     public boolean doubleCheck;
 
+    @Optional
     public boolean physicalId;
 
+    @Optional
     @Nullable
     public String[] useMessage;
 }

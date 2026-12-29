@@ -1,24 +1,28 @@
 package dev.anhcraft.vouchers.config;
 
-import dev.anhcraft.config.annotations.Configurable;
-import dev.anhcraft.config.annotations.Optional;
-import dev.anhcraft.config.annotations.Validation;
+import io.github.fishingnetstudios.config.meta.Optional;
+import io.github.fishingnetstudios.config.meta.Validate;
 
-@Configurable(keyNamingStyle = Configurable.NamingStyle.TRAIN_CASE)
 public class MessageConfig {
-    @Validation(notNull = true)
+    @Validate("not-null")
     public String prefix;
-    @Validation(notNull = true)
+
+    @Validate("not-null")
     public String[] defaultUseMessage;
-    @Validation(notNull = true)
+
+    @Validate("not-null")
     public String noRewardsGiven;
-    @Validation(notNull = true)
+
+    @Validate("not-null")
     public String invalidVoucher;
-    @Validation(notNull = true)
+
+    @Validate("not-null")
     public String globalUsageLimit;
-    @Validation(notNull = true)
+
+    @Validate("not-null")
     public String playerUsageLimit;
-    @Validation(notNull = true)
+
+    @Validate("not-null")
     public String inCooldown;
 
     @Optional

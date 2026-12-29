@@ -1,19 +1,18 @@
 package dev.anhcraft.vouchers.util;
 
-import com.vlkan.rfos.RotatingFileOutputStream;
-import com.vlkan.rfos.RotationConfig;
 import com.vlkan.rfos.policy.DailyRotationPolicy;
 import com.vlkan.rfos.policy.SizeBasedRotationPolicy;
+import com.vlkan.rfos.RotatingFileOutputStream;
+import com.vlkan.rfos.RotationConfig;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class PluginLogger {
     private final RotationConfig config;
-    private final List<String> queue = new CopyOnWriteArrayList<>();
+    private final ConcurrentLinkedQueue<String> queue = new ConcurrentLinkedQueue<>();
 
     public PluginLogger(File dir) {
         dir.mkdirs();
@@ -39,14 +38,16 @@ public class PluginLogger {
         if (queue.isEmpty()) return;
         try {
             try (RotatingFileOutputStream stream = new RotatingFileOutputStream(config)) {
-                for (String str : queue) {
+                int pending = queue.size();
+                while (pending-- > 0) {
+                    String str = queue.element();
                     stream.write(str.getBytes(StandardCharsets.UTF_8));
+                    queue.remove();
                 }
                 stream.flush();
             }
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        queue.clear();
     }
 }

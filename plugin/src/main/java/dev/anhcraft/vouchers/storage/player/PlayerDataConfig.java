@@ -1,27 +1,19 @@
 package dev.anhcraft.vouchers.storage.player;
 
-import dev.anhcraft.config.annotations.Configurable;
-import dev.anhcraft.config.annotations.Exclude;
-import dev.anhcraft.config.annotations.Optional;
-import dev.anhcraft.config.annotations.PostHandler;
 import dev.anhcraft.vouchers.Vouchers;
+import io.github.fishingnetstudios.config.meta.Exclude;
+import io.github.fishingnetstudios.config.meta.Optional;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 
-@Configurable
-class PlayerDataConfig {
+public class PlayerDataConfig {
     @Exclude
     public AtomicBoolean dirty = new AtomicBoolean(false);
 
     public void markDirty() {
         dirty.set(true);
-    }
-
-    @PostHandler
-    private void handle() {
-        dirty = new AtomicBoolean(false); // sometimes this disappears
     }
 
     public int dataVersion = Vouchers.LATEST_PLAYER_DATA_VERSION;

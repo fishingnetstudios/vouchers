@@ -1,7 +1,6 @@
 package dev.anhcraft.vouchers.api.entity;
 
 import dev.anhcraft.vouchers.api.util.GroupSettings;
-import org.apache.commons.lang.ArrayUtils;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
@@ -59,10 +58,10 @@ public class Voucher {
         this.icon = builder.icon;
         this.name = builder.name;
         this.description = builder.description == null ?
-          ArrayUtils.EMPTY_STRING_ARRAY :
+          new String[0] :
           builder.description; // already cloned in builder
         this.rewards = builder.rewards == null ?
-          ArrayUtils.EMPTY_STRING_ARRAY :
+          new String[0] :
           builder.rewards; // already cloned in builder
         this.customItem = builder.customItem;
         this.usageLimit = builder.usageLimit;

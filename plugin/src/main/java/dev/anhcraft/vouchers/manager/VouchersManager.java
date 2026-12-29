@@ -4,32 +4,26 @@ import com.ezylang.evalex.EvaluationException;
 import com.ezylang.evalex.Expression;
 import com.ezylang.evalex.parser.ParseException;
 import com.jeff_media.morepersistentdatatypes.DataType;
-import dev.anhcraft.config.bukkit.utils.ItemBuilder;
 import dev.anhcraft.jvmkit.utils.ObjectUtil;
 import dev.anhcraft.jvmkit.utils.PresentPair;
 import dev.anhcraft.palette.util.ItemUtil;
-import dev.anhcraft.vouchers.Vouchers;
-import dev.anhcraft.vouchers.api.data.PlayerData;
-import dev.anhcraft.vouchers.api.data.ServerData;
 import dev.anhcraft.vouchers.api.entity.Voucher;
 import dev.anhcraft.vouchers.util.TimeUtils;
+import dev.anhcraft.vouchers.Vouchers;
 import me.clip.placeholderapi.PlaceholderAPI;
-import org.bukkit.NamespacedKey;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.*;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class VouchersManager {
     private final Vouchers plugin;
     private final RewardExecutor rewardExecutor;
-    private final VoucherStore voucherStore;
-    private final Map<PresentPair<UUID, String>, Long> doubleCheckQueue = new HashMap<>();
+    private final Map<PresentPair<UUID, String>, Long> doubleCheckQueue = new java.util.concurrent.ConcurrentHashMap<>();
     private final NamespacedKey voucherIdentifier;
     private final NamespacedKey physicalIdentifier;
     private final NamespacedKey exclusivePlayerIdentifier;
@@ -37,7 +31,6 @@ public class VouchersManager {
     public VouchersManager(Vouchers plugin) {
         this.plugin = plugin;
         this.rewardExecutor = new RewardExecutor(plugin);
-        this.voucherStore = new VoucherStore(plugin);
         voucherIdentifier = new NamespacedKey(plugin, "voucher");
         physicalIdentifier = new NamespacedKey(plugin, "physical-id");
         exclusivePlayerIdentifier = new NamespacedKey(plugin, "exclusive-player");
@@ -47,20 +40,16 @@ public class VouchersManager {
         doubleCheckQueue.keySet().removeIf(p -> p.getFirst().equals(player));
     }
 
-    public void reload(YamlConfiguration vouchersConfig) {
-        voucherStore.reload(vouchersConfig);
-    }
-
     public Map<String, Voucher> getVouchers() {
-        return voucherStore.getVouchers();
+        return plugin.settings().vouchers();
     }
 
     public int preUse(Player player, String id, String physicalId, Voucher voucher, int expectedBulkSize) {
         plugin.debug(2, "Checking '%s' prerequisite for '%s'", id, player.getName());
 
         if (voucher.hasPhysicalId()) {
-            if (Vouchers.getApi().getServerData().isPhysicalIdUsed(physicalId)) {
-                plugin.msg(player, plugin.messageConfig.physicalVoucherUsed);
+            if (physicalId == null || Vouchers.getApi().getServerData().isPhysicalIdUsed(physicalId)) {
+                plugin.msg(player, plugin.settings().messages().physicalVoucherUsed);
                 return 0;
             }
         }
@@ -69,7 +58,7 @@ public class VouchersManager {
         var globalUsageLimit = voucher.getUsageLimit().getGlobal();
         plugin.debug(2, "- Global usage limit: %d/%d", globalUsage, globalUsageLimit);
         if (globalUsageLimit > 0 && (expectedBulkSize = Math.min(expectedBulkSize, globalUsageLimit - globalUsage)) < 1) {
-            plugin.msg(player, plugin.messageConfig.globalUsageLimit.replace("{max}", String.valueOf(globalUsageLimit)));
+            plugin.msg(player, plugin.settings().messages().globalUsageLimit.replace("{max}", String.valueOf(globalUsageLimit)));
             return 0;
         }
 
@@ -78,7 +67,7 @@ public class VouchersManager {
         var playerUsageLimit = voucher.getUsageLimit().evaluate(player);
         plugin.debug(2, "- Player usage limit: %d/%d", playerUsage, playerUsageLimit);
         if (playerUsageLimit > 0 && (expectedBulkSize = Math.min(expectedBulkSize, playerUsageLimit - playerUsage)) < 1) {
-            plugin.msg(player, plugin.messageConfig.playerUsageLimit.replace("{max}", String.valueOf(playerUsageLimit)));
+            plugin.msg(player, plugin.settings().messages().playerUsageLimit.replace("{max}", String.valueOf(playerUsageLimit)));
             return 0;
         }
 
@@ -88,7 +77,7 @@ public class VouchersManager {
             var remainTime = Math.max(0, (nextCooldown - System.currentTimeMillis()) / 1000);
             plugin.debug(2, "- Cooldown remain: %d", remainTime);
             if (remainTime > 0) {
-                plugin.msg(player, plugin.messageConfig.inCooldown.replace("{time}", TimeUtils.format(remainTime)));
+                plugin.msg(player, plugin.settings().messages().inCooldown.replace("{time}", TimeUtils.format(remainTime)));
                 return 0;
             }
             // If cooldown exists, then we cannot bulk open
@@ -105,12 +94,12 @@ public class VouchersManager {
                 // Currently EvalEx does not support single quotes so this is a weird workaround
                 var expression = new Expression(condition.replace("'", "\"")).evaluate();
                 if (!expression.isBooleanValue() || !expression.getBooleanValue()) {
-                    plugin.msg(player, plugin.messageConfig.conditionNotSatisfied);
+                    plugin.msg(player, plugin.settings().messages().conditionNotSatisfied);
                     return 0;
                 }
             } catch (EvaluationException | ParseException e) {
                 plugin.debug(2, "- Failed to evaluate condition: %s", condition);
-                plugin.msg(player, plugin.messageConfig.conditionNotSatisfied);
+                plugin.msg(player, plugin.settings().messages().conditionNotSatisfied);
                 return 0;
             }
         }
@@ -121,54 +110,42 @@ public class VouchersManager {
             if (v != null && v >= System.currentTimeMillis()) {
                 return expectedBulkSize;
             }
-            plugin.msg(player, plugin.messageConfig.doubleCheck);
-            doubleCheckQueue.put(p, System.currentTimeMillis() + plugin.mainConfig.doubleCheckTimeout * 1000L);
+            plugin.msg(player, plugin.settings().messages().doubleCheck);
+            doubleCheckQueue.put(p, System.currentTimeMillis() + plugin.settings().main().doubleCheckTimeout * 1000L);
             return 0;
         }
 
         return expectedBulkSize;
     }
 
-    public List<String> onUse(Player player, Voucher voucher) {
-        return rewardExecutor.executeReward(player, voucher);
+    public List<String> prepare(Player player, String id, Voucher voucher, List<Runnable> actions) {
+        return rewardExecutor.prepare(player, id, voucher, actions);
     }
 
-    public void postUse(Player player, String id, String physicalId, Voucher voucher, int bulkSize) {
-        for (String str : ObjectUtil.optional(voucher.getUseMessage(), plugin.messageConfig.defaultUseMessage)) {
+    public void postUse(Player player, Voucher voucher, int bulkSize) {
+        for (String str : ObjectUtil.optional(voucher.getUseMessage(), plugin.settings().messages().defaultUseMessage)) {
             if (str == null) continue;
             plugin.rawMsg(player, PlaceholderAPI.setPlaceholders(player, str)
                     .replace("{voucher-name}", voucher.getName())
                     .replace("{bulk-size}", String.valueOf(bulkSize)));
         }
-        player.playSound(player.getLocation(), plugin.mainConfig.defaultUseSound, 1.0f, 1.0f);
-        PlayerData pd = Vouchers.getApi().getPlayerData(player);
-        pd.setLastUsed(id, System.currentTimeMillis());
-        pd.increaseUsageLimitCount(id, bulkSize);
-        ServerData sd = Vouchers.getApi().getServerData();
-        sd.increaseUsageCount(id);
-        sd.increaseUsageLimitCount(id, bulkSize);
-        if (voucher.hasPhysicalId() && physicalId != null)
-            sd.usePhysicalId(physicalId);
+        player.playSound(player.getLocation(), plugin.settings().main().defaultUseSound, 1.0f, 1.0f);
     }
 
     public ItemStack buildVoucher(String id, Voucher voucher) {
         ItemStack item = voucher.getCustomItem();
         if (item == null) {
-            ItemBuilder itemBuilder = new ItemBuilder();
-            itemBuilder.material(voucher.getIcon());
-            itemBuilder.name(voucher.getName());
-            itemBuilder.lore(Arrays.asList(voucher.getDescription()));
-            itemBuilder.lore().addAll(Arrays.asList(plugin.mainConfig.defaultVoucherFooter));
-            itemBuilder.flag(ItemFlag.HIDE_ATTRIBUTES);
-            itemBuilder.flag(ItemFlag.HIDE_POTION_EFFECTS);
-            item = itemBuilder.build();
+            item = new ItemStack(voucher.getIcon());
+            VoucherStore.applyDefaults(item, voucher.getName(), voucher.getDescription(), plugin.settings().main());
+            item.addItemFlags(ItemFlag.HIDE_ATTRIBUTES, ItemFlag.HIDE_ADDITIONAL_TOOLTIP);
         }
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
+            meta.getPersistentDataContainer().remove(exclusivePlayerIdentifier);
+            meta.getPersistentDataContainer().remove(physicalIdentifier);
             meta.getPersistentDataContainer().set(voucherIdentifier, PersistentDataType.STRING, id);
             if (voucher.hasPhysicalId()) {
-                String physicalId = id + "/" + System.currentTimeMillis() + "/" +
-                  ThreadLocalRandom.current().nextInt(1000, 10000);
+                String physicalId = id + "/" + System.currentTimeMillis() + "/" + UUID.randomUUID();
                 meta.getPersistentDataContainer().set(physicalIdentifier, PersistentDataType.STRING, physicalId);
             }
             item.setItemMeta(meta);

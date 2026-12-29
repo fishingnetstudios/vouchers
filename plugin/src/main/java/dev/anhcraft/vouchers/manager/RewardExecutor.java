@@ -1,12 +1,10 @@
 package dev.anhcraft.vouchers.manager;
 
-import dev.anhcraft.jvmkit.utils.EnumUtil;
 import dev.anhcraft.vouchers.Vouchers;
 import dev.anhcraft.vouchers.api.entity.Voucher;
 import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.Bukkit;
 import org.bukkit.Sound;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -23,7 +21,7 @@ public class RewardExecutor {
     this.plugin = plugin;
   }
 
-  public List<String> executeReward(Player player, Voucher voucher) {
+  public List<String> prepare(Player player, String id, Voucher voucher, List<Runnable> actions) {
     List<String> executedCommands = new ArrayList<>();
 
     plugin.debug("Executing %d rewards from '%s' for '%s'", voucher.getRewards().length, voucher.getName(), player.getName());
@@ -127,65 +125,62 @@ public class RewardExecutor {
       }
       plugin.debug(2, "=> SUCCESS");
 
-      if (rewardType == 1) {
-        if (delay == 0) {
-          sendMessage(player, broadcast, ctn);
-        } else {
-          boolean finalBroadcast = broadcast;
-          // TODO localize schedule to the player's region (Folia)
-          Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, () -> sendMessage(player, finalBroadcast, ctn), delay * 20L);
-        }
-        executedCommands.add("[message] "+ctn);
-      } else if (rewardType == 2) {
-        if (delay == 0) {
-          playSound(player, broadcast, ctn);
-        } else {
-          boolean finalBroadcast = broadcast;
-          // TODO localize schedule to the player's region (Folia)
-          Bukkit.getScheduler().runTaskLaterAsynchronously(plugin, () -> playSound(player, finalBroadcast, ctn), delay * 20L);
-        }
-        executedCommands.add("[sound] "+ctn);
+      int type = rewardType;
+      boolean all = broadcast;
+      long ticks = delay * 20L;
+      if (type == 0 && !runAsPlayer) {
+        actions.add(() -> {
+          Runnable command = () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), ctn);
+          if (ticks == 0 && Bukkit.isGlobalTickThread()) command.run();
+          else if (ticks == 0) Bukkit.getGlobalRegionScheduler().execute(plugin, command);
+          else Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> command.run(), ticks);
+        });
       } else {
-        CommandSender sender = runAsPlayer ? player : Bukkit.getConsoleSender();
-        if (delay == 0) {
-          Bukkit.dispatchCommand(sender, ctn);
-        } else {
-          Bukkit.getScheduler().runTaskLater(plugin, () -> Bukkit.dispatchCommand(sender, ctn), delay * 20L);
-        }
-        executedCommands.add(ctn);
+        actions.add(() -> deliver(player, id, type, all, ctn, ticks));
       }
+      executedCommands.add((type == 1 ? "[message] " : type == 2 ? "[sound] " : "") + ctn);
     }
-
     return executedCommands;
   }
 
-  private void sendMessage(Player player, boolean broadcast, String ctn) {
-    ctn = PlaceholderAPI.setPlaceholders(player, ctn);
-    if (broadcast) {
-      for (Player p : Bukkit.getOnlinePlayers()) {
-        plugin.rawMsg(p, ctn);
-      }
-    } else {
-      plugin.rawMsg(player, ctn);
+  private void deliver(Player player, String id, int type, boolean all, String content, long ticks) {
+    if (all && type != 0) {
+      Runnable broadcast = () -> {
+        for (Player target : Bukkit.getOnlinePlayers()) {
+          target.getScheduler().run(plugin, ignored -> send(target, type, content), null);
+        }
+      };
+      if (ticks == 0) Bukkit.getGlobalRegionScheduler().execute(plugin, broadcast);
+      else Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> broadcast.run(), ticks);
+      return;
     }
+    if (ticks == 0) {
+      send(player, type, content);
+      return;
+    }
+    var uuid = player.getUniqueId();
+    Runnable skip = () -> {
+      if (type == 0) plugin.getLogger().warning("Skipped delayed player command for voucher " + id
+              + ", player " + uuid + " disconnected");
+    };
+    if (!player.getScheduler().execute(plugin, () -> {
+      if (player.isOnline() && Bukkit.getPlayer(uuid) == player) send(player, type, content);
+      else skip.run();
+    }, skip, ticks)) skip.run();
   }
 
-  private void playSound(Player player, boolean broadcast, String sound) {
-    Sound enumSound = (Sound) EnumUtil.findEnum(Sound.class, sound.toUpperCase());
-    if (enumSound != null) {
-      if (broadcast) {
-        for (Player p : Bukkit.getOnlinePlayers()) p.playSound(p.getLocation(), enumSound, 1.0f, 1.0f);
-      } else {
-        player.playSound(player.getLocation(), enumSound, 1.0f, 1.0f);
+  private void send(Player player, int type, String content) {
+    switch (type) {
+      case 0 -> Bukkit.dispatchCommand(player, content);
+      case 1 -> plugin.rawMsg(player, content);
+      case 2 -> {
+        try {
+          Sound sound = Sound.valueOf(content.toUpperCase(java.util.Locale.ROOT));
+          player.playSound(player.getLocation(), sound, 1f, 1f);
+        } catch (IllegalArgumentException ignored) {
+          player.playSound(player.getLocation(), content, 1f, 1f);
+        }
       }
-    } else if (sound.matches("[a-z0-9/._-]+")) {
-      if (broadcast) {
-        for (Player p : Bukkit.getOnlinePlayers()) p.playSound(p.getLocation(), sound, 1.0f, 1.0f);
-      } else {
-        player.playSound(player.getLocation(), sound, 1.0f, 1.0f);
-      }
-    } else {
-      plugin.debug(1, String.format("Invalid sound '%s'", sound));
     }
   }
 

@@ -34,7 +34,7 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     private void interact(PlayerInteractEvent e) {
         if ((e.getAction() != Action.RIGHT_CLICK_BLOCK && e.getAction() != Action.RIGHT_CLICK_AIR) || e.getHand() != EquipmentSlot.HAND) return;
-        if (e.useItemInHand() == Event.Result.DENY && plugin.mainConfig.ignoreDeniedInteract) return;
+        if (e.useItemInHand() == Event.Result.DENY && plugin.settings().main().ignoreDeniedInteract) return;
 
         ItemStack item = e.getItem();
         if (ItemUtil.isEmpty(item)) return;
@@ -43,14 +43,14 @@ public class PlayerListener implements Listener {
 
         Voucher voucher = plugin.vouchersManager.getVouchers().get(id);
         if (voucher == null) {
-            plugin.msg(e.getPlayer(), plugin.messageConfig.invalidVoucher);
+            plugin.msg(e.getPlayer(), plugin.settings().messages().invalidVoucher);
             return;
         }
         e.setCancelled(true); // always cancel
 
         UUID exclusivePlayer = plugin.vouchersManager.identifyExclusivity(item);
         if (exclusivePlayer != null && !exclusivePlayer.equals(e.getPlayer().getUniqueId())) {
-            plugin.msg(e.getPlayer(), plugin.messageConfig.exclusivityNotSatisfied);
+            plugin.msg(e.getPlayer(), plugin.settings().messages().exclusivityNotSatisfied);
             return;
         }
 
@@ -61,6 +61,12 @@ public class PlayerListener implements Listener {
         if (e.getPlayer().isSneaking() && e.getPlayer().hasPermission("vouchers.redeem.bulk"))
             expectedBulkSize = item.getAmount();
 
+        var data = plugin.playerDataManager.getData(e.getPlayer().getUniqueId());
+        if (data.isEmpty()) {
+            plugin.msg(e.getPlayer(), "&cVoucher data unavailable. Please try again later.");
+            return;
+        }
+        if (voucher.hasPhysicalId()) expectedBulkSize = 1;
         int actualBulkSize;
         if ((actualBulkSize = plugin.vouchersManager.preUse(e.getPlayer(), id, physicalId, voucher, expectedBulkSize)) < 1) {
             return;
@@ -82,14 +88,15 @@ public class PlayerListener implements Listener {
             return;
         }
 
+        List<Runnable> actions = new ArrayList<>();
         List<String> executedCommands = new ArrayList<>();
 
         for (int i = 0; i < actualBulkSize; i++) {
-            executedCommands.addAll(plugin.vouchersManager.onUse(e.getPlayer(), voucher));
+            executedCommands.addAll(plugin.vouchersManager.prepare(e.getPlayer(), id, voucher, actions));
         }
 
-        if (executedCommands.isEmpty() && plugin.mainConfig.preventNoRewards) {
-            plugin.msg(e.getPlayer(), plugin.messageConfig.noRewardsGiven);
+        if (executedCommands.isEmpty() && plugin.settings().main().preventNoRewards) {
+            plugin.msg(e.getPlayer(), plugin.settings().messages().noRewardsGiven);
             plugin.pluginLogger.scope("redeem")
                     .add("player", e.getPlayer())
                     .add("voucher", id)
@@ -101,7 +108,19 @@ public class PlayerListener implements Listener {
                     .flush();
             return;
         }
-        // TODO For bulk operation, notice player about successful & failed attempts?
+        // The event or a concurrent region may have invalidated the initial checks.
+        if (plugin.vouchersManager.getVouchers().get(id) != voucher
+                || !item.equals(e.getPlayer().getInventory().getItemInMainHand())) return;
+        var server = plugin.serverDataManager.getData();
+        int limit = voucher.getUsageLimit().getGlobal();
+        if (!server.claim(id, voucher.hasPhysicalId() ? physicalId : null, actualBulkSize, limit)) {
+            plugin.msg(e.getPlayer(), voucher.hasPhysicalId() && server.isPhysicalIdUsed(physicalId)
+                    ? plugin.settings().messages().physicalVoucherUsed
+                    : plugin.settings().messages().globalUsageLimit.replace("{max}", String.valueOf(limit)));
+            return;
+        }
+        data.get().setLastUsed(id, System.currentTimeMillis());
+        data.get().increaseUsageLimitCount(id, actualBulkSize);
 
         int remainAmount = item.getAmount() - actualBulkSize;
         if (remainAmount == 0)
@@ -111,6 +130,13 @@ public class PlayerListener implements Listener {
             e.getPlayer().getInventory().setItemInMainHand(item);
         }
 
+        for (Runnable action : actions) {
+            try {
+                action.run();
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE, "Reward failed for " + id, failure);
+            }
+        }
         plugin.pluginLogger.scope("redeem")
                 .add("player", e.getPlayer())
                 .add("voucher", id)
@@ -120,6 +146,6 @@ public class PlayerListener implements Listener {
                 .add("success", true)
                 .add("commands", executedCommands)
                 .flush();
-        plugin.vouchersManager.postUse(e.getPlayer(), id, physicalId, voucher, actualBulkSize);
+        plugin.vouchersManager.postUse(e.getPlayer(), voucher, actualBulkSize);
     }
 }

@@ -1,33 +1,32 @@
 package dev.anhcraft.vouchers.util;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-public class CompressUtils {
-    public static void compressAndWriteString(String content, File filePath) throws IOException {
-        FileOutputStream fos = new FileOutputStream(filePath);
-        GZIPOutputStream gzipOutputStream = new GZIPOutputStream(fos);
-        gzipOutputStream.write(content.getBytes());
-        gzipOutputStream.close();
-        fos.close();
+public final class CompressUtils {
+    public static void compressAndWriteString(String content, File file) throws IOException {
+        Path target = file.toPath().toAbsolutePath();
+        Path temp = Files.createTempFile(target.getParent(), file.getName(), ".tmp");
+        try {
+            try (var out = new GZIPOutputStream(Files.newOutputStream(temp))) {
+                out.write(content.getBytes(StandardCharsets.UTF_8));
+            }
+            try {
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
     }
 
-    public static String readAndDecompressString(File filePath) throws IOException {
-        FileInputStream fis = new FileInputStream(filePath);
-        GZIPInputStream gzipInputStream = new GZIPInputStream(fis);
-        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-
-        int bufferSize = 4096;
-        byte[] buffer = new byte[bufferSize];
-        int bytesRead;
-        while ((bytesRead = gzipInputStream.read(buffer, 0, bufferSize)) != -1) {
-            byteArrayOutputStream.write(buffer, 0, bytesRead);
+    public static String readAndDecompressString(File file) throws IOException {
+        try (var stream = Files.newInputStream(file.toPath()); var in = new GZIPInputStream(stream)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-
-        gzipInputStream.close();
-        byteArrayOutputStream.close();
-
-        return byteArrayOutputStream.toString();
     }
 }

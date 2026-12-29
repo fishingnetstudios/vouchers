@@ -10,13 +10,43 @@ public class ServerDataImpl implements ServerData {
         this.config = config;
     }
 
+    synchronized ServerDataConfig snapshot() {
+        ServerDataConfig copy = new ServerDataConfig();
+        copy.dataVersion = config.dataVersion;
+        copy.usageLimitCount.putAll(config.usageLimitCount);
+        copy.usageCount.putAll(config.usageCount);
+        copy.physicalIdUsed.addAll(config.physicalIdUsed);
+        return copy;
+    }
+
     @Override
-    public boolean isDirty() {
+    public synchronized void increaseUsageLimitCount(String id, int delta) {
+        ServerData.super.increaseUsageLimitCount(id, delta);
+    }
+
+    @Override
+    public synchronized void increaseUsageCount(String id) {
+        ServerData.super.increaseUsageCount(id);
+    }
+
+    // Commit after event cancellation and reward selection, before any external side effects.
+    public synchronized boolean claim(String id, String physicalId, int amount, int limit) {
+        if (amount <= 0) return false;
+        if (physicalId != null && isPhysicalIdUsed(physicalId)) return false;
+        if (limit > 0 && amount > limit - getUsageLimitCount(id)) return false;
+        increaseUsageLimitCount(id, amount);
+        increaseUsageCount(id);
+        if (physicalId != null) usePhysicalId(physicalId);
+        return true;
+    }
+
+    @Override
+    public synchronized boolean isDirty() {
         return config.dirty.get();
     }
 
     @Override
-    public int getDataVersion() {
+    public synchronized int getDataVersion() {
         return config.dataVersion;
     }
 
@@ -25,12 +55,12 @@ public class ServerDataImpl implements ServerData {
     }
 
     @Override
-    public int getUsageLimitCount(String voucherId) {
+    public synchronized int getUsageLimitCount(String voucherId) {
         return config.usageLimitCount.getOrDefault(voucherId, 0);
     }
 
     @Override
-    public void setUsageLimitCount(String voucherId, int count) {
+    public synchronized void setUsageLimitCount(String voucherId, int count) {
         Preconditions.checkArgument(count >= 0, "Count must not be negative");
         if (count > 0) config.usageLimitCount.put(voucherId, count);
         else config.usageLimitCount.remove(voucherId);
@@ -38,12 +68,12 @@ public class ServerDataImpl implements ServerData {
     }
 
     @Override
-    public int getUsageCount(String voucherId) {
+    public synchronized int getUsageCount(String voucherId) {
         return config.usageCount.getOrDefault(voucherId, 0);
     }
 
     @Override
-    public void setUsageCount(String voucherId, int count) {
+    public synchronized void setUsageCount(String voucherId, int count) {
         Preconditions.checkArgument(count >= 0, "Count must not be negative");
         if (count > 0) config.usageCount.put(voucherId, count);
         else config.usageCount.remove(voucherId);
@@ -51,13 +81,13 @@ public class ServerDataImpl implements ServerData {
     }
 
     @Override
-    public void usePhysicalId(String id) {
+    public synchronized void usePhysicalId(String id) {
         if (config.physicalIdUsed.add(id))
             config.markDirty();
     }
 
     @Override
-    public boolean isPhysicalIdUsed(String id) {
+    public synchronized boolean isPhysicalIdUsed(String id) {
         return config.physicalIdUsed.contains(id);
     }
 }

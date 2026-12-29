@@ -12,13 +12,26 @@ public class PlayerDataImpl implements PlayerData {
         this.config = config;
     }
 
+    synchronized PlayerDataConfig snapshot() {
+        PlayerDataConfig copy = new PlayerDataConfig();
+        copy.dataVersion = config.dataVersion;
+        copy.usageLimitCount.putAll(config.usageLimitCount);
+        copy.lastUsed.putAll(config.lastUsed);
+        return copy;
+    }
+
     @Override
-    public int getDataVersion() {
+    public synchronized void increaseUsageLimitCount(String id, int delta) {
+        PlayerData.super.increaseUsageLimitCount(id, delta);
+    }
+
+    @Override
+    public synchronized int getDataVersion() {
         return config.dataVersion;
     }
 
     @Override
-    public boolean isDirty() {
+    public synchronized boolean isDirty() {
         return config.dirty.get();
     }
 
@@ -28,12 +41,12 @@ public class PlayerDataImpl implements PlayerData {
     }
 
     @Override
-    public long getLastUsed(String voucherId) {
+    public synchronized long getLastUsed(String voucherId) {
         return config.lastUsed.getOrDefault(voucherId, 0L);
     }
 
     @Override
-    public void setLastUsed(String voucherId, long timestamp) {
+    public synchronized void setLastUsed(String voucherId, long timestamp) {
         Preconditions.checkArgument(timestamp >= 0, "Timestamp must not be negative");
         if (timestamp > 0) config.lastUsed.put(voucherId, timestamp);
         else config.lastUsed.remove(voucherId);
@@ -41,12 +54,12 @@ public class PlayerDataImpl implements PlayerData {
     }
 
     @Override
-    public int getUsageLimitCount(String voucherId) {
+    public synchronized int getUsageLimitCount(String voucherId) {
         return config.usageLimitCount.getOrDefault(voucherId, 0);
     }
 
     @Override
-    public void setUsageLimitCount(String voucherId, int count) {
+    public synchronized void setUsageLimitCount(String voucherId, int count) {
         Preconditions.checkArgument(count >= 0, "Count must not be negative");
         if (count > 0) config.usageLimitCount.put(voucherId, count);
         else config.usageLimitCount.remove(voucherId);

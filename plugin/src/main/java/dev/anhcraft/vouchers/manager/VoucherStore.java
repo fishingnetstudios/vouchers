@@ -1,50 +1,39 @@
 package dev.anhcraft.vouchers.manager;
 
-import dev.anhcraft.config.bukkit.utils.ItemBuilder;
-import dev.anhcraft.jvmkit.utils.ObjectUtil;
-import dev.anhcraft.vouchers.Vouchers;
 import dev.anhcraft.vouchers.api.entity.Voucher;
 import dev.anhcraft.vouchers.api.entity.VoucherBuilder;
 import dev.anhcraft.vouchers.api.util.GroupSettings;
+import dev.anhcraft.vouchers.config.SettingsLoader;
+import dev.anhcraft.vouchers.config.MainConfig;
 import dev.anhcraft.vouchers.config.VoucherConfig;
-import dev.anhcraft.vouchers.util.ConfigHelper;
-import org.bukkit.configuration.file.YamlConfiguration;
+import dev.anhcraft.vouchers.util.ColorUtil;
+import io.github.fishingnetstudios.ghe.config.internal.YamlNode;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 public class VoucherStore {
-  private final Vouchers plugin;
-  private final Map<String, Voucher> vouchers = new HashMap<>();
-
-  public VoucherStore(Vouchers plugin) {
-    this.plugin = plugin;
-  }
-
-  public void reload(YamlConfiguration vouchersConfig) {
-    vouchers.clear();
-    for (String id : vouchersConfig.getKeys(false)) {
-      VoucherConfig config = ConfigHelper.load(VoucherConfig.class, vouchersConfig.getConfigurationSection(id));
+  public static Map<String, Voucher> prepare(SettingsLoader loader, YamlNode root, MainConfig defaults) {
+    Map<String, Voucher> next = new ConcurrentHashMap<>();
+    for (var entry : root.section().entrySet()) {
+      String id = entry.getKey();
+      YamlNode node = entry.getValue();
+      VoucherConfig config = loader.loadVoucher(node);
       VoucherBuilder voucherBuilder = new VoucherBuilder();
-      voucherBuilder.icon(ObjectUtil.optional(config.icon, plugin.mainConfig.defaultVoucherIcon));
+      Material icon = Objects.requireNonNullElse(config.icon, defaults.defaultVoucherIcon);
+      voucherBuilder.icon(icon);
       voucherBuilder.name(config.name);
       voucherBuilder.description(config.description);
       voucherBuilder.physicalId(config.physicalId);
-      if (config.customItem != null) {
-        ItemBuilder itemBuilder = config.customItem;
-        if (itemBuilder.material().isAir()) {
-          itemBuilder.material(ObjectUtil.optional(config.icon, plugin.mainConfig.defaultVoucherIcon));
-        }
-        if (itemBuilder.name() == null || itemBuilder.name().isEmpty()) {
-          itemBuilder.name(config.name);
-        }
-        if (itemBuilder.lore().isEmpty()) {
-          itemBuilder.lore(Arrays.asList(config.description));
-          itemBuilder.lore().addAll(Arrays.asList(plugin.mainConfig.defaultVoucherFooter));
-        }
-        itemBuilder.amount(1); // amount must always be 1
-        voucherBuilder.customItem(itemBuilder.build());
+      ItemStack item = config.buildCustomItem(icon);
+      if (item != null) {
+        applyDefaults(item, config.name, config.description, defaults);
+        voucherBuilder.customItem(item);
       }
       voucherBuilder.rewards(config.rewards);
       if (config.cooldown != null) {
@@ -56,12 +45,17 @@ public class VoucherStore {
       voucherBuilder.condition(config.condition);
       voucherBuilder.doubleCheck(config.doubleCheck);
       voucherBuilder.useMessage(config.useMessage);
-      vouchers.put(id, voucherBuilder.build());
+      next.put(id, voucherBuilder.build());
     }
-    plugin.getLogger().info("Loaded " + vouchers.size() + " vouchers");
+    return next;
   }
 
-  public Map<String, Voucher> getVouchers() {
-    return vouchers;
+  static void applyDefaults(ItemStack item, String name, String[] description, MainConfig defaults) {
+    item.setAmount(1);
+    item.editMeta(meta -> {
+      if (!meta.hasDisplayName()) meta.setDisplayName(ColorUtil.colorize(name));
+      if (!meta.hasLore()) meta.setLore(Stream.concat(Arrays.stream(description),
+          Arrays.stream(defaults.defaultVoucherFooter)).map(ColorUtil::colorize).toList());
+    });
   }
 }

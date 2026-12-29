@@ -1,15 +1,18 @@
 package dev.anhcraft.vouchers.config;
 
-import dev.anhcraft.config.annotations.*;
+import io.github.fishingnetstudios.config.meta.Denormalizer;
+import io.github.fishingnetstudios.config.meta.Exclude;
+import io.github.fishingnetstudios.config.meta.Optional;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 
-import java.text.SimpleDateFormat;
+import java.time.format.DateTimeFormatter;
 
-@Configurable(keyNamingStyle = Configurable.NamingStyle.TRAIN_CASE)
 public class MainConfig {
+    @Optional
     public boolean devMode;
 
+    @Optional
     public int debugLevel;
 
     @Optional
@@ -20,20 +23,25 @@ public class MainConfig {
 
     public String[] defaultVoucherFooter;
 
+    @Optional
     public boolean preventNoRewards;
 
+    @Optional
     public boolean ignoreDeniedInteract;
 
-    @Validation(notNull = true, silent = true)
-    private String dateFormat = "dd/MM/yyyy HH:mm:ss";
+    @Optional
+    private String dateFormat;
 
     @Exclude
-    public SimpleDateFormat dateTimeFormat;
+    public DateTimeFormatter dateTimeFormat;
 
+    @Optional
     public int doubleCheckTimeout;
 
-    @PostHandler
-    private void handle() {
-        dateTimeFormat = new SimpleDateFormat(dateFormat);
+    @Denormalizer("dateFormat")
+    private String parseDateFormat(String value) {
+        String pattern = value == null ? "dd/MM/yyyy HH:mm:ss" : value;
+        dateTimeFormat = DateTimeFormatter.ofPattern(pattern);
+        return pattern;
     }
 }

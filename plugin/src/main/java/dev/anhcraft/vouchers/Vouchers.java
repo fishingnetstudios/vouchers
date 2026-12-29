@@ -3,40 +3,42 @@ package dev.anhcraft.vouchers;
 import co.aikar.commands.BukkitCommandCompletionContext;
 import co.aikar.commands.CommandCompletions;
 import co.aikar.commands.PaperCommandManager;
-import com.google.common.base.Preconditions;
-import com.jeff_media.updatechecker.UpdateCheckSource;
 import com.jeff_media.updatechecker.UpdateChecker;
-import dev.anhcraft.config.bukkit.utils.ColorUtil;
-import dev.anhcraft.jvmkit.utils.FileUtil;
-import dev.anhcraft.jvmkit.utils.IOUtil;
+import com.jeff_media.updatechecker.UpdateCheckSource;
 import dev.anhcraft.jvmkit.utils.ReflectionUtil;
 import dev.anhcraft.vouchers.api.ApiProvider;
+import dev.anhcraft.vouchers.api.entity.Voucher;
 import dev.anhcraft.vouchers.api.VouchersApi;
 import dev.anhcraft.vouchers.cmd.MainCommand;
 import dev.anhcraft.vouchers.config.MainConfig;
 import dev.anhcraft.vouchers.config.MessageConfig;
+import dev.anhcraft.vouchers.config.SettingsLoader;
 import dev.anhcraft.vouchers.listener.PlayerListener;
 import dev.anhcraft.vouchers.manager.VouchersManager;
+import dev.anhcraft.vouchers.manager.VoucherStore;
 import dev.anhcraft.vouchers.storage.player.PlayerDataManager;
 import dev.anhcraft.vouchers.storage.server.ServerDataManager;
+import dev.anhcraft.vouchers.util.ColorUtil;
 import dev.anhcraft.vouchers.util.ConfigHelper;
 import dev.anhcraft.vouchers.util.PluginLogger;
-import me.clip.placeholderapi.PlaceholderAPIPlugin;
+import io.github.fishingnetstudios.ghe.config.internal.YamlNode;
+import io.github.fishingnetstudios.ghe.config.ConfigLoader;
 import me.clip.placeholderapi.expansion.cloud.CloudExpansion;
+import me.clip.placeholderapi.PlaceholderAPIPlugin;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.List;
+import java.util.Map;
 
 public final class Vouchers extends JavaPlugin {
     public static final int LATEST_PLAYER_DATA_VERSION = 1;
@@ -48,8 +50,15 @@ public final class Vouchers extends JavaPlugin {
     public PlayerDataManager playerDataManager;
     public ServerDataManager serverDataManager;
     public PluginLogger pluginLogger;
-    public MessageConfig messageConfig;
-    public MainConfig mainConfig;
+    public record Settings(MainConfig main, MessageConfig messages, Map<String, Voucher> vouchers) {}
+
+    private volatile Settings settings;
+    private SettingsLoader configLoader;
+    private final AtomicBoolean reloading = new AtomicBoolean();
+
+    public Settings settings() {
+        return settings;
+    }
 
     @NotNull
     public static Vouchers getInstance() {
@@ -65,17 +74,17 @@ public final class Vouchers extends JavaPlugin {
     }
 
     public void debug(int level, @NotNull String format, @NotNull Object... args) {
-        if (mainConfig != null && mainConfig.debugLevel >= level) {
+        if (settings != null && settings.main().debugLevel >= level) {
             getServer().getConsoleSender().sendMessage(ChatColor.GOLD + "[Vouchers#DEBUG] " + String.format(format, args));
         }
     }
 
     public void msg(CommandSender sender, String str) {
         if (str == null) {
-            sender.sendMessage(ColorUtil.colorize(messageConfig.prefix + "&c<Empty message>"));
+            sender.sendMessage(ColorUtil.colorize(settings.messages().prefix + "&c<Empty message>"));
             return;
         }
-        sender.sendMessage(ColorUtil.colorize(messageConfig.prefix + str));
+        sender.sendMessage(ColorUtil.colorize(settings.messages().prefix + str));
     }
 
     public void rawMsg(CommandSender sender, String str) {
@@ -97,7 +106,8 @@ public final class Vouchers extends JavaPlugin {
 
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
 
-        reload();
+        configLoader = ConfigHelper.settingsLoader();
+        publish(readFiles());
         serverDataManager.loadData();
 
         PaperCommandManager pcm = new PaperCommandManager(this);
@@ -110,55 +120,93 @@ public final class Vouchers extends JavaPlugin {
 
         placeholderApi = PlaceholderAPIPlugin.getInstance();
 
-        new UpdateChecker(this, UpdateCheckSource.SPIGOT, "112837")
+        // The legacy updater schedules Bukkit tasks internally.
+        if (!isFolia()) new UpdateChecker(this, UpdateCheckSource.SPIGOT, "112837")
                 .setDonationLink("https://paypal.me/lycheene")
                 .checkEveryXHours(12)
                 .checkNow();
 
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                installExpansions();
-            }
-        }.runTaskLaterAsynchronously(this, 60);
+        Bukkit.getGlobalRegionScheduler().runDelayed(this, task -> installExpansions(), 60);
+        var async = Bukkit.getAsyncScheduler();
+        async.runAtFixedRate(this, task -> pluginLogger.flush(), 3, 5, TimeUnit.SECONDS);
+        async.runAtFixedRate(this, task -> serverDataManager.saveDataIfDirty(), 1, 10, TimeUnit.SECONDS);
+        async.runAtFixedRate(this, task -> playerDataManager.checkTask(), 1, 10, TimeUnit.SECONDS);
+    }
+
+    private boolean isFolia() {
+        try {
+            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+            return true;
+        } catch (ClassNotFoundException ignored) {
+            return false;
+        }
     }
 
     @Override
     public void onDisable() {
-        getServer().getScheduler().cancelTasks(this);
-
-        playerDataManager.terminate();
-        serverDataManager.terminate();
-        pluginLogger.flush();
+        Bukkit.getAsyncScheduler().cancelTasks(this);
+        Bukkit.getGlobalRegionScheduler().cancelTasks(this);
+        if (playerDataManager != null) playerDataManager.terminate();
+        if (serverDataManager != null) serverDataManager.terminate();
+        if (pluginLogger != null) pluginLogger.flush();
     }
 
-    public void reload() {
-        getServer().getScheduler().cancelTasks(this);
+    private record ConfigFiles(YamlNode main, YamlNode messages, YamlNode vouchers) {}
 
-        getDataFolder().mkdir();
-        mainConfig = ConfigHelper.load(MainConfig.class, requestConfig("config.yml"));
-        messageConfig = ConfigHelper.load(MessageConfig.class, requestConfig("messages.yml"));
-
-        vouchersManager.reload(requestConfig("vouchers.yml"));
-        serverDataManager.reload();
-        playerDataManager.reload();
-
-        getServer().getScheduler().runTaskTimerAsynchronously(this, pluginLogger::flush, 60L, 100L);
+    private ConfigFiles readFiles() {
+        return new ConfigFiles(requestConfig("config.yml"), requestConfig("messages.yml"), requestConfig("vouchers.yml"));
     }
 
-    private YamlConfiguration requestConfig(String path) {
-        File f = new File(getDataFolder(), path);
-        Preconditions.checkArgument(f.getParentFile().exists());
-
-        if (!f.exists()) {
-            try {
-                FileUtil.write(f, IOUtil.readResource(Vouchers.class, "/config/" + path));
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+    public void reloadAsync(CommandSender sender) {
+        if (!reloading.compareAndSet(false, true)) {
+            sender.sendMessage(ChatColor.YELLOW + "A reload is already in progress");
+            return;
         }
+        Bukkit.getAsyncScheduler().runNow(this, ignored -> {
+            try {
+                ConfigFiles files = readFiles();
+                if (!isEnabled()) return;
+                Bukkit.getGlobalRegionScheduler().execute(this, () -> {
+                    try {
+                        publish(files);
+                        reloading.set(false);
+                        reply(sender, ChatColor.GREEN + "Reloaded the plugin!");
+                    } catch (RuntimeException e) {
+                        failedReload(sender, e);
+                    }
+                });
+            } catch (RuntimeException e) {
+                failedReload(sender, e);
+            }
+        });
+    }
 
-        return YamlConfiguration.loadConfiguration(f);
+    private void failedReload(CommandSender sender, RuntimeException e) {
+        reloading.set(false);
+        getLogger().log(java.util.logging.Level.SEVERE, "Reload failed, keeping previous configuration", e);
+        reply(sender, ChatColor.RED + "Reload failed: " + e.getMessage());
+    }
+
+    public void reply(CommandSender sender, String text) {
+        if (sender instanceof org.bukkit.entity.Player player) {
+            player.getScheduler().run(this, ignored -> player.sendMessage(text), null);
+        } else {
+            Bukkit.getGlobalRegionScheduler().execute(this, () -> sender.sendMessage(text));
+        }
+    }
+
+    private void publish(ConfigFiles files) {
+        MainConfig main = configLoader.load(files.main(), MainConfig.class);
+        MessageConfig messages = configLoader.load(files.messages(), MessageConfig.class);
+        var vouchers = VoucherStore.prepare(configLoader, files.vouchers(), main);
+        settings = new Settings(main, messages, vouchers);
+        getLogger().info("Loaded " + vouchers.size() + " vouchers");
+    }
+
+    private YamlNode requestConfig(String path) {
+        File f = new File(getDataFolder(), path);
+        ConfigLoader.copyDefault(f.toPath(), () -> getResource("config/" + path));
+        return YamlNode.read(f.toPath());
     }
 
     private void installExpansions() {
@@ -186,12 +234,8 @@ public final class Vouchers extends JavaPlugin {
 
               getLogger().info("Expansions are installed. Trying reloading PlaceholderAPI...");
 
-              new BukkitRunnable() {
-                  @Override
-                  public void run() {
-                      placeholderApi.reloadConf(Bukkit.getConsoleSender());
-                  }
-              }.runTask(this);
+              if (isEnabled()) Bukkit.getGlobalRegionScheduler().execute(this,
+                      () -> placeholderApi.reloadConf(Bukkit.getConsoleSender()));
           });
     }
 

@@ -5,8 +5,8 @@ import com.google.gson.GsonBuilder;
 import dev.anhcraft.vouchers.Vouchers;
 import org.bukkit.OfflinePlayer;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -18,7 +18,7 @@ public class ScopedLog {
     public ScopedLog(PluginLogger logger, String scope) {
         this.logger = logger;
         this.data = new LinkedHashMap<>(6);
-        data.put("time", Vouchers.getInstance().mainConfig.dateTimeFormat.format(new Date()));
+        data.put("time", Vouchers.getInstance().settings().main().dateTimeFormat.format(LocalDateTime.now()));
         data.put("scope", scope);
     }
 
@@ -43,6 +43,6 @@ public class ScopedLog {
     }
 
     public void flush() {
-        logger.writeRaw(GSON.toJson(data));
+        logger.writeRaw("%s", GSON.toJson(data));
     }
 }
