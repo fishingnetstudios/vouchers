@@ -13,7 +13,6 @@ import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.Bukkit;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -168,7 +167,7 @@ public final class MainCommand {
   private int give(CommandContext<CommandSourceStack> ctx, int amount, String exclusivePlayerName) {
     CommandSender sender = ctx.getSource().getSender();
     String voucherId = getString(ctx, "voucher");
-    Player recipient = Bukkit.getPlayerExact(getString(ctx, "recipient"));
+    Player recipient = plugin.getServer().getPlayerExact(getString(ctx, "recipient"));
     if (recipient == null || (sender instanceof Player viewer && !viewer.canSee(recipient))) {
       sender.sendMessage(RED + "Player not found");
       return 0;
@@ -177,41 +176,37 @@ public final class MainCommand {
       sender.sendMessage(YELLOW + "Given none of " + voucherId + " to " + recipient.getName());
       return 0;
     }
-    OfflinePlayer exclusivePlayer = null;
-    if (exclusivePlayerName != null) {
-      exclusivePlayer = Bukkit.getOfflinePlayer(exclusivePlayerName);
-      if (!exclusivePlayer.hasPlayedBefore()) {
-        sender.sendMessage(RED + "That exclusive player has not played before!");
-        return 0;
-      }
-    }
     Voucher voucher = plugin.vouchersManager.getVouchers().get(voucherId);
     if (voucher == null) {
       sender.sendMessage(RED + "Voucher not found: " + voucherId);
       return 0;
     }
-    var delivery =
-        new VoucherDelivery(
-            plugin,
-            sender,
-            recipient,
-            voucherId,
-            voucher,
-            amount,
-            exclusivePlayer == null ? null : exclusivePlayer.getUniqueId());
-    return delivery.schedule() ? 1 : 0;
+    if (exclusivePlayerName == null) {
+      return new VoucherDelivery(plugin, sender, recipient, voucherId, voucher, amount, null)
+              .schedule()
+          ? 1
+          : 0;
+    }
+    return new PlayerLookup(plugin, sender, "vouchers.give")
+        .resolve(
+            exclusivePlayerName,
+            owner -> {
+              if (plugin.getServer().getPlayer(recipient.getUniqueId()) != recipient
+                  || (sender instanceof Player viewer && !viewer.canSee(recipient))) {
+                sender.sendMessage(RED + "Player not found");
+                return 0;
+              }
+              return new VoucherDelivery(
+                          plugin, sender, recipient, voucherId, voucher, amount, owner)
+                      .schedule()
+                  ? 1
+                  : 0;
+            });
   }
 
   private int setExclusivity(Player sender, String exclusivePlayerName) {
-    OfflinePlayer ep = null;
-    if (exclusivePlayerName != null) {
-      ep = Bukkit.getOfflinePlayer(exclusivePlayerName);
-      if (!ep.hasPlayedBefore()) {
-        sender.sendMessage(RED + "That exclusive player has not played before!");
-        return 0;
-      }
-    }
-    ItemStack item = sender.getInventory().getItemInMainHand();
+    var inventory = sender.getInventory();
+    ItemStack item = inventory.getItemInMainHand();
     if (item.isEmpty()) {
       sender.sendMessage(RED + "You must have an item in your main hand");
       return 0;
@@ -220,34 +215,58 @@ public final class MainCommand {
       sender.sendMessage(RED + "This item is not a voucher!");
       return 0;
     }
-    item = plugin.vouchersManager.changeExclusivity(item, ep == null ? null : ep.getUniqueId());
-    sender.getInventory().setItemInMainHand(item);
-    if (ep != null) sender.sendMessage(YELLOW + "The item is now exclusive to " + ep.getName());
-    else sender.sendMessage(GREEN + "The item is now publicly usable");
-    return 1;
+    if (exclusivePlayerName == null) {
+      inventory.setItemInMainHand(plugin.vouchersManager.changeExclusivity(item, null));
+      sender.sendMessage(GREEN + "The item is now publicly usable");
+      return 1;
+    }
+    int slot = inventory.getHeldItemSlot();
+    ItemStack snapshot = item.clone();
+    return new PlayerLookup(plugin, sender, "vouchers.set.exclusivity")
+        .resolve(
+            exclusivePlayerName,
+            owner -> {
+              var current = sender.getInventory();
+              if (current.getHeldItemSlot() != slot
+                  || !snapshot.equals(current.getItemInMainHand())) {
+                sender.sendMessage(RED + "The held voucher changed. Try again.");
+                return 0;
+              }
+              current.setItemInMainHand(plugin.vouchersManager.changeExclusivity(snapshot, owner));
+              sender.sendMessage(YELLOW + "The item is now exclusive to " + exclusivePlayerName);
+              return 1;
+            });
   }
 
   private int resetPlayer(CommandContext<CommandSourceStack> ctx, boolean limit) {
     CommandSender sender = ctx.getSource().getSender();
     String voucherId = getString(ctx, "voucher");
-    OfflinePlayer reference = Bukkit.getOfflinePlayer(getString(ctx, "player"));
-    if (!reference.hasPlayedBefore()) {
-      sender.sendMessage(RED + "This player has not played before!");
-      return 0;
-    }
-    if (!reference.isOnline()) sender.sendMessage(YELLOW + "Fetching offline player data...");
-
-    Vouchers.getApi()
-        .requirePlayerData(reference.getUniqueId())
-        .whenComplete((playerData, throwable) -> {
-          if (throwable != null) {
-            plugin.reply(sender, RED + throwable.getMessage());
-            return;
-          }
-          if (limit) playerData.setUsageLimitCount(voucherId, 0);
-          else playerData.setLastUsed(voucherId, 0);
-          plugin.reply(sender, GREEN + (limit ? "Usage limit reset" : "Cooldown reset"));
+    var lookup =
+        new PlayerLookup(
+            plugin, sender, limit ? "vouchers.reset.limit" : "vouchers.reset.cooldown");
+    return lookup.resolve(
+        getString(ctx, "player"),
+        id -> {
+          if (plugin.getServer().getPlayer(id) == null)
+            sender.sendMessage(YELLOW + "Fetching offline player data...");
+          plugin
+              .playerDataManager
+              .requireData(id)
+              .whenComplete((playerData, failure) ->
+                  lookup.resume(() -> {
+                    if (failure != null) {
+                      sender.sendMessage(RED + failure.getMessage());
+                      return;
+                    }
+                    if (plugin.playerDataManager.getData(id).orElse(null) != playerData) {
+                      sender.sendMessage(RED + "Player data changed. Try again.");
+                      return;
+                    }
+                    if (limit) playerData.setUsageLimitCount(voucherId, 0);
+                    else playerData.setLastUsed(voucherId, 0);
+                    sender.sendMessage(GREEN + (limit ? "Usage limit reset" : "Cooldown reset"));
+                  }));
+          return 1;
         });
-    return 1;
   }
 }
