@@ -167,6 +167,7 @@ public final class Vouchers extends JavaPlugin {
       metrics.shutdown();
       metrics = null;
     }
+    if (vouchersManager != null) vouchersManager.shutdownRewards();
     Bukkit.getAsyncScheduler().cancelTasks(this);
     Bukkit.getGlobalRegionScheduler().cancelTasks(this);
     if (playerDataManager != null) playerDataManager.terminate();

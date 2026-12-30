@@ -117,14 +117,16 @@ public class PlayerListener implements Listener {
     }
 
     if (!currentSession(player, data)) return;
+    UUID redemptionId = UUID.randomUUID();
     List<Runnable> actions = new ArrayList<>();
-    List<String> executedCommands = new ArrayList<>();
+    List<String> selectedRewards = new ArrayList<>();
 
     for (int i = 0; i < actualBulkSize; i++) {
-      executedCommands.addAll(plugin.vouchersManager.prepare(player, id, voucher, actions));
+      selectedRewards.addAll(
+          plugin.vouchersManager.prepare(player, id, voucher, actions, redemptionId));
     }
 
-    if (executedCommands.isEmpty() && plugin.settings().main().preventNoRewards) {
+    if (selectedRewards.isEmpty() && plugin.settings().main().preventNoRewards) {
       plugin.msg(player, plugin.settings().messages().noRewardsGiven);
       plugin
           .pluginLogger
@@ -173,6 +175,27 @@ public class PlayerListener implements Listener {
       player.getInventory().setItemInMainHand(item);
     }
 
+    // The claim has committed. Reward dispatch can complete on a later tick.
+    try {
+      plugin
+          .pluginLogger
+          .scope("redeem")
+          .add("redemptionId", redemptionId)
+          .add("player", player)
+          .add("voucher", id)
+          .add("virtual", false)
+          .add("expectedBulk", expectedBulkSize)
+          .add("actualBulk", actualBulkSize)
+          .add("success", true)
+          .add("status", "committed")
+          .add("selectedRewards", selectedRewards)
+          .flush();
+    } catch (RuntimeException failure) {
+      plugin
+          .getLogger()
+          .log(
+              java.util.logging.Level.WARNING, "Could not log redemption " + redemptionId, failure);
+    }
     for (Runnable action : actions) {
       try {
         action.run();
@@ -180,17 +203,6 @@ public class PlayerListener implements Listener {
         plugin.getLogger().log(java.util.logging.Level.SEVERE, "Reward failed for " + id, failure);
       }
     }
-    plugin
-        .pluginLogger
-        .scope("redeem")
-        .add("player", player)
-        .add("voucher", id)
-        .add("virtual", false)
-        .add("expectedBulk", expectedBulkSize)
-        .add("actualBulk", actualBulkSize)
-        .add("success", true)
-        .add("commands", executedCommands)
-        .flush();
     plugin.vouchersManager.postUse(player, voucher, actualBulkSize);
   }
 }

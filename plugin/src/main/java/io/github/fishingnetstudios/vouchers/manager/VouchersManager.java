@@ -156,8 +156,13 @@ public class VouchersManager {
     return expectedBulkSize;
   }
 
-  public List<String> prepare(Player player, String id, Voucher voucher, List<Runnable> actions) {
-    return rewardExecutor.prepare(player, id, voucher, actions);
+  public List<String> prepare(
+      Player player, String id, Voucher voucher, List<Runnable> actions, UUID redemptionId) {
+    return rewardExecutor.prepare(player, id, voucher, actions, redemptionId);
+  }
+
+  public void shutdownRewards() {
+    rewardExecutor.shutdown();
   }
 
   public void postUse(Player player, Voucher voucher, int bulkSize) {

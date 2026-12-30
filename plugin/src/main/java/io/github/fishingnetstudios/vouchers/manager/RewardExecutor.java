@@ -4,6 +4,7 @@ import io.github.fishingnetstudios.vouchers.Vouchers;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,16 +23,19 @@ public class RewardExecutor {
   private static final Pattern CONDITION_TAG_PATTERN =
       Pattern.compile("\\[[a-z-]+(=[A-Za-z0-9-_.]*)?]");
   private final Vouchers plugin;
+  private final RewardAudit audit;
 
   public RewardExecutor(Vouchers plugin) {
     this.plugin = plugin;
+    this.audit = new RewardAudit(plugin);
   }
 
-  public List<String> prepare(Player player, String id, Voucher voucher, List<Runnable> actions) {
-    List<String> executedCommands = new ArrayList<>();
+  public List<String> prepare(
+      Player player, String id, Voucher voucher, List<Runnable> actions, UUID redemptionId) {
+    List<String> selectedRewards = new ArrayList<>();
 
     plugin.debug(
-        "Executing %d rewards from '%s' for '%s'",
+        "Selecting from %d rewards from '%s' for '%s'",
         voucher.getRewards().length, voucher.getName(), player.getName());
 
     outer:
@@ -131,82 +135,108 @@ public class RewardExecutor {
         plugin.debug(2, "=> FAILED: Skipped due to unlucky");
         continue;
       }
-      plugin.debug(2, "=> SUCCESS");
+      plugin.debug(2, "=> SELECTED");
 
       int type = rewardType;
       boolean all = broadcast;
       long ticks = delay * 20L;
-      if (type == 0 && !runAsPlayer) {
-        actions.add(() -> {
-          Runnable command = () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), ctn);
-          if (ticks == 0 && Bukkit.isGlobalTickThread()) command.run();
-          else if (ticks == 0) Bukkit.getGlobalRegionScheduler().execute(plugin, command);
-          else Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> command.run(), ticks);
-        });
-      } else {
-        actions.add(() -> deliver(player, id, type, all, ctn, ticks));
-      }
-      executedCommands.add((type == 1 ? "[message] " : type == 2 ? "[sound] " : "") + ctn);
+      boolean console = type == 0 && !runAsPlayer;
+      var auditKey = new RewardAudit.Reward(redemptionId, actions.size(), id, null);
+      actions.add(() ->
+          audit.run(auditKey, () -> deliver(player, auditKey, type, console, all, ctn, ticks)));
+      selectedRewards.add(
+          (type == 1 ? "[message] " : type == 2 ? "[sound] " : console ? "" : "[player] ") + ctn);
     }
-    return executedCommands;
+    return selectedRewards;
+  }
+
+  void shutdown() {
+    audit.shutdown();
   }
 
   private void deliver(
-      Player player, String id, int type, boolean all, String content, long ticks) {
-    if (all && type != 0) {
-      Runnable broadcast =
+      Player player,
+      RewardAudit.Reward reward,
+      int type,
+      boolean console,
+      boolean broadcast,
+      String content,
+      long ticks) {
+    if (console) {
+      Runnable command =
+          () ->
+              audit.dispatch(
+                  reward, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), content));
+      if (ticks == 0 && Bukkit.isGlobalTickThread()) command.run();
+      else global(reward, command, ticks);
+    } else if (broadcast && type != 0) {
+      global(
+          reward,
           () -> {
+            int recipients = 0;
             for (Player target : Bukkit.getOnlinePlayers()) {
-              target.getScheduler().run(plugin, ignored -> send(target, type, content), null);
+              schedulePlayer(target, reward.forRecipient(target.getUniqueId()), type, content, 1);
+              recipients++;
             }
-          };
-      if (ticks == 0) Bukkit.getGlobalRegionScheduler().execute(plugin, broadcast);
-      else Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> broadcast.run(), ticks);
-      return;
+            audit.log(
+                reward,
+                recipients == 0 ? "skipped" : "broadcast_started",
+                "recipients=" + recipients);
+          },
+          ticks);
+    } else if (ticks == 0) {
+      send(player, reward, type, content);
+    } else {
+      schedulePlayer(player, reward, type, content, ticks);
     }
-    if (ticks == 0) {
-      send(player, type, content);
-      return;
-    }
-    var uuid = player.getUniqueId();
-    Runnable skip =
-        () -> {
-          if (type == 0)
-            plugin
-                .getLogger()
-                .warning(
-                    "Skipped delayed player command for voucher "
-                        + id
-                        + ", player "
-                        + uuid
-                        + " disconnected");
-        };
-    if (!player
-        .getScheduler()
-        .execute(
-            plugin,
-            () -> {
-              if (player.isOnline() && Bukkit.getPlayer(uuid) == player)
-                send(player, type, content);
-              else skip.run();
-            },
-            skip,
-            ticks)) skip.run();
   }
 
-  private void send(Player player, int type, String content) {
-    switch (type) {
-      case 0 -> Bukkit.dispatchCommand(player, content);
-      case 1 -> plugin.rawMsg(player, content);
-      case 2 -> {
-        try {
-          Sound sound = Sound.valueOf(content.toUpperCase(java.util.Locale.ROOT));
-          player.playSound(player.getLocation(), sound, 1f, 1f);
-        } catch (IllegalArgumentException ignored) {
-          player.playSound(player.getLocation(), content, 1f, 1f);
-        }
-      }
+  private void global(RewardAudit.Reward reward, Runnable action, long ticks) {
+    audit.schedule(
+        reward,
+        (run, retired) -> {
+          if (ticks == 0) Bukkit.getGlobalRegionScheduler().execute(plugin, run);
+          else Bukkit.getGlobalRegionScheduler().runDelayed(plugin, task -> run.run(), ticks);
+          return true;
+        },
+        action);
+  }
+
+  private void schedulePlayer(
+      Player player, RewardAudit.Reward reward, int type, String content, long ticks) {
+    audit.schedule(
+        reward,
+        (run, retired) -> player.getScheduler().execute(plugin, run, retired, ticks),
+        () -> send(player, reward, type, content));
+  }
+
+  private void send(Player player, RewardAudit.Reward reward, int type, String content) {
+    if (!player.isOnline() || Bukkit.getPlayer(player.getUniqueId()) != player) {
+      audit.log(reward, "skipped", "disconnected");
+      return;
     }
+    audit.dispatch(
+        reward,
+        () -> {
+          switch (type) {
+            case 0 -> {
+              return Bukkit.dispatchCommand(player, content);
+            }
+            case 1 -> plugin.rawMsg(player, content);
+            case 2 -> {
+              Sound sound;
+              try {
+                sound = Sound.valueOf(content.toUpperCase(java.util.Locale.ROOT));
+              } catch (IllegalArgumentException ignored) {
+                player.playSound(player.getLocation(), content, 1f, 1f);
+                return true;
+              }
+              player.playSound(player.getLocation(), sound, 1f, 1f);
+            }
+            default -> throw new IllegalArgumentException("Unknown reward type " + type);
+          }
+          return true;
+        });
   }
 
   private void throwError(Player player, String voucher, String reward, String tag) {

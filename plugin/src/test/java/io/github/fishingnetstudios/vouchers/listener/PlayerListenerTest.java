@@ -85,7 +85,7 @@ class PlayerListenerTest {
               return List.of("reward");
             })
         .when(plugin.vouchersManager)
-        .prepare(any(), anyString(), any(), anyList());
+        .prepare(any(), anyString(), any(), anyList(), any());
   }
 
   private void publishSettings() {
