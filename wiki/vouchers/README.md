@@ -23,7 +23,11 @@ Install Vouchers and PlaceholderAPI on your server. Review the [main configurati
 
 ## Community and sponsors
 
-Join the [Discord community](https://discord.gg/HRAEKapRwx) or visit [Build to Launch](https://buildtolaunch.org/join/6e18cb334baa1a40?k=referral) and [FreaksMC](https://freaksmc.com/?ref=BANHMI).
+Join the [Discord community](https://discord.gg/HRAEKapRwx) or visit [Build to Launch](https://buildtolaunch.org/join/6e18cb334baa1a40?k=referral).
+
+Visit our partner [FreaksMC](https://freaksmc.com/?ref=BANHMI) *(I earn a commission if you buy through this link)*.
+
+![](https://github.com/fishingnetstudios/vouchers/raw/main/assets/freaksmc-banner.png)
 
 ## Metrics
 
