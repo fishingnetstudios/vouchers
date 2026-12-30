@@ -8,6 +8,7 @@ import io.github.fishingnetstudios.vouchers.api.data.PlayerData;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.api.event.VoucherRedeemEvent;
 import io.github.fishingnetstudios.vouchers.api.util.GroupSettings;
+import io.github.fishingnetstudios.vouchers.config.MainConfig;
 import io.github.fishingnetstudios.vouchers.config.MessageConfig;
 import io.github.fishingnetstudios.vouchers.manager.VouchersManager;
 import io.github.fishingnetstudios.vouchers.storage.player.PlayerDataManager;
@@ -85,6 +86,39 @@ class PlayerListenerTest {
             })
         .when(plugin.vouchersManager)
         .prepare(any(), anyString(), any(), anyList());
+  }
+
+  private void publishSettings() {
+    var main = mock(MainConfig.class);
+    main.doubleCheckTimeout = 30;
+    var messages = new MessageConfig();
+    messages.doubleCheck = "Confirm";
+    when(plugin.settings())
+        .thenReturn(new Vouchers.Settings(main, messages, Map.of("test", voucher)));
+  }
+
+  @Test
+  void cancelledAttemptConsumesConfirmation() {
+    publishSettings();
+    when(voucher.shouldDoubleCheck()).thenReturn(true);
+    onRedeem(event -> event.setCancelled(true));
+    assertRejected();
+    assertRejected();
+    assertRejected();
+    verify(events).callEvent(any(VoucherRedeemEvent.class));
+    verify(plugin, times(2)).msg(player, "Confirm");
+  }
+
+  @Test
+  void publishedSettingsDiscardOldConfirmation() {
+    publishSettings();
+    when(voucher.shouldDoubleCheck()).thenReturn(true);
+    assertRejected();
+    publishSettings();
+    assertRejected();
+    verifyNoInteractions(events);
+    listener.interact(click);
+    verify(server).claim("test", null, 2, 0);
   }
 
   private void onRedeem(Consumer<VoucherRedeemEvent> callback) {

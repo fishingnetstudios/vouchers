@@ -10,7 +10,6 @@ import io.github.fishingnetstudios.vouchers.api.data.PlayerData;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.util.TimeUtils;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
@@ -23,9 +22,6 @@ public class VouchersManager {
   private final Vouchers plugin;
   private final RewardExecutor rewardExecutor;
 
-  private record ConfirmationKey(UUID playerId, String voucherId) {}
-
-  private final Map<ConfirmationKey, Long> doubleCheckQueue = new ConcurrentHashMap<>();
   private final NamespacedKey voucherIdentifier;
   private final NamespacedKey physicalIdentifier;
   private final NamespacedKey exclusivePlayerIdentifier;
@@ -39,7 +35,7 @@ public class VouchersManager {
   }
 
   public void cleanData(UUID player) {
-    doubleCheckQueue.keySet().removeIf(key -> key.playerId().equals(player));
+    plugin.settings().confirmations().clear(player);
   }
 
   public Map<String, Voucher> getVouchers() {
@@ -86,14 +82,14 @@ public class VouchersManager {
     if (expectedBulkSize < 1) return 0;
 
     if (voucher.shouldDoubleCheck()) {
-      var key = new ConfirmationKey(player.getUniqueId(), id);
-      Long expiresAt = doubleCheckQueue.get(key);
-      if (expiresAt != null && expiresAt >= System.currentTimeMillis()) {
+      var settings = plugin.settings();
+      if (settings.vouchers().get(id) != voucher) return 0;
+      if (settings
+          .confirmations()
+          .confirm(player.getUniqueId(), id, settings.main().doubleCheckTimeout)) {
         return expectedBulkSize;
       }
-      plugin.msg(player, plugin.settings().messages().doubleCheck);
-      doubleCheckQueue.put(
-          key, System.currentTimeMillis() + plugin.settings().main().doubleCheckTimeout * 1000L);
+      plugin.msg(player, settings.messages().doubleCheck);
       return 0;
     }
 

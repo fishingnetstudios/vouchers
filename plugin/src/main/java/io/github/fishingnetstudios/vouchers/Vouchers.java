@@ -11,6 +11,7 @@ import io.github.fishingnetstudios.vouchers.config.MainConfig;
 import io.github.fishingnetstudios.vouchers.config.MessageConfig;
 import io.github.fishingnetstudios.vouchers.config.SettingsLoader;
 import io.github.fishingnetstudios.vouchers.listener.PlayerListener;
+import io.github.fishingnetstudios.vouchers.manager.Confirmations;
 import io.github.fishingnetstudios.vouchers.manager.VoucherStore;
 import io.github.fishingnetstudios.vouchers.manager.VouchersManager;
 import io.github.fishingnetstudios.vouchers.storage.player.PlayerDataManager;
@@ -50,7 +51,15 @@ public final class Vouchers extends JavaPlugin {
   public ServerDataManager serverDataManager;
   public PluginLogger pluginLogger;
 
-  public record Settings(MainConfig main, MessageConfig messages, Map<String, Voucher> vouchers) {}
+  public record Settings(
+      MainConfig main,
+      MessageConfig messages,
+      Map<String, Voucher> vouchers,
+      Confirmations confirmations) {
+    public Settings(MainConfig main, MessageConfig messages, Map<String, Voucher> vouchers) {
+      this(main, messages, vouchers, new Confirmations());
+    }
+  }
 
   private volatile Settings settings;
   private SettingsLoader configLoader;
@@ -133,6 +142,8 @@ public final class Vouchers extends JavaPlugin {
 
     Bukkit.getGlobalRegionScheduler().runDelayed(this, task -> installExpansions(), 60);
     var async = Bukkit.getAsyncScheduler();
+    async.runAtFixedRate(
+        this, task -> settings().confirmations().removeExpired(), 30, 30, TimeUnit.SECONDS);
     async.runAtFixedRate(this, task -> pluginLogger.flush(), 3, 5, TimeUnit.SECONDS);
     async.runAtFixedRate(
         this, task -> serverDataManager.saveDataIfDirty(), 1, 10, TimeUnit.SECONDS);
