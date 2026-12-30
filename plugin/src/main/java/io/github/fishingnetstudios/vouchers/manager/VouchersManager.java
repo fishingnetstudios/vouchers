@@ -6,6 +6,7 @@ import com.ezylang.evalex.parser.ParseException;
 import com.google.common.base.MoreObjects;
 import com.jeff_media.morepersistentdatatypes.DataType;
 import io.github.fishingnetstudios.vouchers.Vouchers;
+import io.github.fishingnetstudios.vouchers.api.data.PlayerData;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.util.TimeUtils;
 import java.util.*;
@@ -51,17 +52,22 @@ public class VouchersManager {
   }
 
   public int preUse(
-      Player player, String id, String physicalId, Voucher voucher, int expectedBulkSize) {
+      Player player,
+      PlayerData playerData,
+      String id,
+      String physicalId,
+      Voucher voucher,
+      int expectedBulkSize) {
     plugin.debug(2, "Checking '%s' prerequisite for '%s'", id, player.getName());
 
     if (voucher.hasPhysicalId()) {
-      if (physicalId == null || Vouchers.getApi().getServerData().isPhysicalIdUsed(physicalId)) {
+      if (physicalId == null || plugin.serverDataManager.getData().isPhysicalIdUsed(physicalId)) {
         plugin.msg(player, plugin.settings().messages().physicalVoucherUsed);
         return 0;
       }
     }
 
-    var globalUsage = Vouchers.getApi().getServerData().getUsageLimitCount(id);
+    var globalUsage = plugin.serverDataManager.getData().getUsageLimitCount(id);
     var globalUsageLimit = voucher.getUsageLimit().getGlobal();
     plugin.debug(2, "- Global usage limit: %d/%d", globalUsage, globalUsageLimit);
     if (globalUsageLimit > 0
@@ -76,7 +82,45 @@ public class VouchersManager {
       return 0;
     }
 
-    var playerData = Vouchers.getApi().getPlayerData(player);
+    expectedBulkSize = playerAllowance(player, playerData, id, voucher, expectedBulkSize);
+    if (expectedBulkSize < 1) return 0;
+
+    if (voucher.shouldDoubleCheck()) {
+      var key = new ConfirmationKey(player.getUniqueId(), id);
+      Long expiresAt = doubleCheckQueue.get(key);
+      if (expiresAt != null && expiresAt >= System.currentTimeMillis()) {
+        return expectedBulkSize;
+      }
+      plugin.msg(player, plugin.settings().messages().doubleCheck);
+      doubleCheckQueue.put(
+          key, System.currentTimeMillis() + plugin.settings().main().doubleCheckTimeout * 1000L);
+      return 0;
+    }
+
+    return expectedBulkSize;
+  }
+
+  public int playerAllowance(
+      Player player, PlayerData playerData, String id, Voucher voucher, int expectedBulkSize) {
+    var condition = voucher.getCondition();
+    if (condition != null) {
+      plugin.debug(2, "- Before PlaceholderAPI-applied condition: %s", condition);
+      condition = PlaceholderAPI.setPlaceholders(player, condition);
+      plugin.debug(2, "- After PlaceholderAPI-applied condition: %s", condition);
+      try {
+        // Currently EvalEx does not support single quotes so this is a weird workaround
+        var expression = new Expression(condition.replace("'", "\"")).evaluate();
+        if (!expression.isBooleanValue() || !expression.getBooleanValue()) {
+          plugin.msg(player, plugin.settings().messages().conditionNotSatisfied);
+          return 0;
+        }
+      } catch (EvaluationException | ParseException e) {
+        plugin.debug(2, "- Failed to evaluate condition: %s", condition);
+        plugin.msg(player, plugin.settings().messages().conditionNotSatisfied);
+        return 0;
+      }
+    }
+
     var playerUsage = playerData.getUsageLimitCount(id);
     var playerUsageLimit = voucher.getUsageLimit().evaluate(player);
     plugin.debug(2, "- Player usage limit: %d/%d", playerUsage, playerUsageLimit);
@@ -111,37 +155,6 @@ public class VouchersManager {
       // If cooldown exists, then we cannot bulk open
       expectedBulkSize = 1;
       // TODO An option to allow bypass cooldown in bulk?
-    }
-
-    var condition = voucher.getCondition();
-    if (condition != null) {
-      plugin.debug(2, "- Before PlaceholderAPI-applied condition: %s", condition);
-      condition = PlaceholderAPI.setPlaceholders(player, condition);
-      plugin.debug(2, "- After PlaceholderAPI-applied condition: %s", condition);
-      try {
-        // Currently EvalEx does not support single quotes so this is a weird workaround
-        var expression = new Expression(condition.replace("'", "\"")).evaluate();
-        if (!expression.isBooleanValue() || !expression.getBooleanValue()) {
-          plugin.msg(player, plugin.settings().messages().conditionNotSatisfied);
-          return 0;
-        }
-      } catch (EvaluationException | ParseException e) {
-        plugin.debug(2, "- Failed to evaluate condition: %s", condition);
-        plugin.msg(player, plugin.settings().messages().conditionNotSatisfied);
-        return 0;
-      }
-    }
-
-    if (voucher.shouldDoubleCheck()) {
-      var key = new ConfirmationKey(player.getUniqueId(), id);
-      Long expiresAt = doubleCheckQueue.get(key);
-      if (expiresAt != null && expiresAt >= System.currentTimeMillis()) {
-        return expectedBulkSize;
-      }
-      plugin.msg(player, plugin.settings().messages().doubleCheck);
-      doubleCheckQueue.put(
-          key, System.currentTimeMillis() + plugin.settings().main().doubleCheckTimeout * 1000L);
-      return 0;
     }
 
     return expectedBulkSize;

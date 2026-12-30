@@ -1,12 +1,15 @@
 package io.github.fishingnetstudios.vouchers.listener;
 
 import io.github.fishingnetstudios.vouchers.Vouchers;
+import io.github.fishingnetstudios.vouchers.api.data.PlayerData;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
 import io.github.fishingnetstudios.vouchers.api.event.VoucherRedeemEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
-import org.bukkit.Bukkit;
+import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -19,6 +22,7 @@ import org.bukkit.inventory.ItemStack;
 
 public class PlayerListener implements Listener {
   private final Vouchers plugin;
+  private final Set<UUID> redeeming = ConcurrentHashMap.newKeySet();
 
   public PlayerListener(Vouchers plugin) {
     this.plugin = plugin;
@@ -30,7 +34,7 @@ public class PlayerListener implements Listener {
   }
 
   @EventHandler(priority = EventPriority.HIGHEST)
-  private void interact(PlayerInteractEvent e) {
+  void interact(PlayerInteractEvent e) {
     if ((e.getAction() != Action.RIGHT_CLICK_BLOCK && e.getAction() != Action.RIGHT_CLICK_AIR)
         || e.getHand() != EquipmentSlot.HAND) return;
     if (e.useItemInHand() == Event.Result.DENY && plugin.settings().main().ignoreDeniedInteract)
@@ -46,11 +50,30 @@ public class PlayerListener implements Listener {
       plugin.msg(e.getPlayer(), plugin.settings().messages().invalidVoucher);
       return;
     }
-    e.setCancelled(true); // always cancel
+    e.setCancelled(true);
+    Player player = e.getPlayer();
+    UUID playerId = player.getUniqueId();
+    if (!redeeming.add(playerId)) return;
+    try {
+      redeem(player, id, voucher, item.clone(), player.getInventory().getHeldItemSlot());
+    } finally {
+      redeeming.remove(playerId);
+    }
+  }
+
+  private boolean currentSession(Player player, PlayerData data) {
+    return plugin.isEnabled()
+        && player.isOnline()
+        && player.isValid()
+        && plugin.getServer().getPlayer(player.getUniqueId()) == player
+        && plugin.playerDataManager.getData(player.getUniqueId()).orElse(null) == data;
+  }
+
+  private void redeem(Player player, String id, Voucher voucher, ItemStack item, int slot) {
 
     UUID exclusivePlayer = plugin.vouchersManager.identifyExclusivity(item);
-    if (exclusivePlayer != null && !exclusivePlayer.equals(e.getPlayer().getUniqueId())) {
-      plugin.msg(e.getPlayer(), plugin.settings().messages().exclusivityNotSatisfied);
+    if (exclusivePlayer != null && !exclusivePlayer.equals(player.getUniqueId())) {
+      plugin.msg(player, plugin.settings().messages().exclusivityNotSatisfied);
       return;
     }
 
@@ -58,30 +81,30 @@ public class PlayerListener implements Listener {
 
     int expectedBulkSize = 1;
 
-    if (e.getPlayer().isSneaking() && e.getPlayer().hasPermission("vouchers.redeem.bulk"))
+    if (player.isSneaking() && player.hasPermission("vouchers.redeem.bulk"))
       expectedBulkSize = item.getAmount();
 
-    var data = plugin.playerDataManager.getData(e.getPlayer().getUniqueId());
-    if (data.isEmpty()) {
-      plugin.msg(e.getPlayer(), "&cVoucher data unavailable. Please try again later.");
+    var data = plugin.playerDataManager.getData(player.getUniqueId()).orElse(null);
+    if (data == null) {
+      plugin.msg(player, "&cVoucher data unavailable. Please try again later.");
       return;
     }
     if (voucher.hasPhysicalId()) expectedBulkSize = 1;
     int actualBulkSize;
     if ((actualBulkSize =
-            plugin.vouchersManager.preUse(e.getPlayer(), id, physicalId, voucher, expectedBulkSize))
+            plugin.vouchersManager.preUse(player, data, id, physicalId, voucher, expectedBulkSize))
         < 1) {
       return;
     }
 
     VoucherRedeemEvent event =
-        new VoucherRedeemEvent(e.getPlayer(), voucher, item, expectedBulkSize, actualBulkSize);
-    Bukkit.getPluginManager().callEvent(event);
+        new VoucherRedeemEvent(player, voucher, item, expectedBulkSize, actualBulkSize);
+    plugin.getServer().getPluginManager().callEvent(event);
     if (event.isCancelled()) {
       plugin
           .pluginLogger
           .scope("redeem")
-          .add("player", e.getPlayer())
+          .add("player", player)
           .add("voucher", id)
           .add("virtual", false)
           .add("physicalId", physicalId)
@@ -93,19 +116,20 @@ public class PlayerListener implements Listener {
       return;
     }
 
+    if (!currentSession(player, data)) return;
     List<Runnable> actions = new ArrayList<>();
     List<String> executedCommands = new ArrayList<>();
 
     for (int i = 0; i < actualBulkSize; i++) {
-      executedCommands.addAll(plugin.vouchersManager.prepare(e.getPlayer(), id, voucher, actions));
+      executedCommands.addAll(plugin.vouchersManager.prepare(player, id, voucher, actions));
     }
 
     if (executedCommands.isEmpty() && plugin.settings().main().preventNoRewards) {
-      plugin.msg(e.getPlayer(), plugin.settings().messages().noRewardsGiven);
+      plugin.msg(player, plugin.settings().messages().noRewardsGiven);
       plugin
           .pluginLogger
           .scope("redeem")
-          .add("player", e.getPlayer())
+          .add("player", player)
           .add("voucher", id)
           .add("virtual", false)
           .add("expectedBulk", expectedBulkSize)
@@ -116,13 +140,20 @@ public class PlayerListener implements Listener {
       return;
     }
     // The event or a concurrent region may have invalidated the initial checks.
-    if (plugin.vouchersManager.getVouchers().get(id) != voucher
-        || !item.equals(e.getPlayer().getInventory().getItemInMainHand())) return;
+    if (!currentSession(player, data)
+        || (actualBulkSize > 1
+            && (!player.isSneaking() || !player.hasPermission("vouchers.redeem.bulk")))
+        || plugin.vouchersManager.playerAllowance(player, data, id, voucher, actualBulkSize)
+            != actualBulkSize
+        || !currentSession(player, data)
+        || plugin.vouchersManager.getVouchers().get(id) != voucher
+        || player.getInventory().getHeldItemSlot() != slot
+        || !item.equals(player.getInventory().getItemInMainHand())) return;
     var server = plugin.serverDataManager.getData();
     int limit = voucher.getUsageLimit().getGlobal();
     if (!server.claim(id, voucher.hasPhysicalId() ? physicalId : null, actualBulkSize, limit)) {
       plugin.msg(
-          e.getPlayer(),
+          player,
           voucher.hasPhysicalId() && server.isPhysicalIdUsed(physicalId)
               ? plugin.settings().messages().physicalVoucherUsed
               : plugin
@@ -132,14 +163,14 @@ public class PlayerListener implements Listener {
                   .replace("{max}", String.valueOf(limit)));
       return;
     }
-    data.get().setLastUsed(id, System.currentTimeMillis());
-    data.get().increaseUsageLimitCount(id, actualBulkSize);
+    data.setLastUsed(id, System.currentTimeMillis());
+    data.increaseUsageLimitCount(id, actualBulkSize);
 
     int remainAmount = item.getAmount() - actualBulkSize;
-    if (remainAmount == 0) e.getPlayer().getInventory().setItemInMainHand(null);
+    if (remainAmount == 0) player.getInventory().setItemInMainHand(null);
     else {
       item.setAmount(remainAmount);
-      e.getPlayer().getInventory().setItemInMainHand(item);
+      player.getInventory().setItemInMainHand(item);
     }
 
     for (Runnable action : actions) {
@@ -152,7 +183,7 @@ public class PlayerListener implements Listener {
     plugin
         .pluginLogger
         .scope("redeem")
-        .add("player", e.getPlayer())
+        .add("player", player)
         .add("voucher", id)
         .add("virtual", false)
         .add("expectedBulk", expectedBulkSize)
@@ -160,6 +191,6 @@ public class PlayerListener implements Listener {
         .add("success", true)
         .add("commands", executedCommands)
         .flush();
-    plugin.vouchersManager.postUse(e.getPlayer(), voucher, actualBulkSize);
+    plugin.vouchersManager.postUse(player, voucher, actualBulkSize);
   }
 }

@@ -9,6 +9,11 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+/**
+ * Fired synchronously on the player's owning thread before committing a redemption.
+ * Treat the shared voucher definition as read-only. Cancellation prevents use claims,
+ * item consumption and rewards. An uncancelled attempt can still fail final checks.
+ */
 public class VoucherRedeemEvent extends PlayerEvent implements Cancellable {
   private static final HandlerList handlers = new HandlerList();
 
@@ -21,12 +26,12 @@ public class VoucherRedeemEvent extends PlayerEvent implements Cancellable {
   public VoucherRedeemEvent(
       @NotNull Player who,
       Voucher voucher,
-      ItemStack itemStack,
+      @Nullable ItemStack itemStack,
       int expectedBulkSize,
       int actualBulkSize) {
     super(who);
     this.voucher = voucher;
-    this.itemStack = itemStack;
+    this.itemStack = itemStack == null ? null : itemStack.clone();
     this.expectedBulkSize = expectedBulkSize;
     this.actualBulkSize = actualBulkSize;
   }
@@ -36,11 +41,12 @@ public class VoucherRedeemEvent extends PlayerEvent implements Cancellable {
   }
 
   /**
-   * Gets the item stack involved in this redemption.
+   * Returns a fresh, mutable copy of the original item. Changes to it do not affect
+   * the player's inventory, other listeners or the amount redeemed.
    * @return the item stack or {@code null} if the voucher used is virtual
    */
   @Nullable public ItemStack getItemStack() {
-    return itemStack;
+    return itemStack == null ? null : itemStack.clone();
   }
 
   /**
