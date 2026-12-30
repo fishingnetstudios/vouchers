@@ -45,6 +45,11 @@ public class VouchersManager {
     return plugin.settings().vouchers();
   }
 
+  static long remainingCooldownSeconds(long lastUsedMillis, int cooldownSeconds, long nowMillis) {
+    long remainingMillis = lastUsedMillis + cooldownSeconds * 1000L - nowMillis;
+    return remainingMillis > 0 ? Math.ceilDiv(remainingMillis, 1000L) : 0;
+  }
+
   public int preUse(
       Player player, String id, String physicalId, Voucher voucher, int expectedBulkSize) {
     plugin.debug(2, "Checking '%s' prerequisite for '%s'", id, player.getName());
@@ -89,8 +94,9 @@ public class VouchersManager {
 
     var cooldown = voucher.getCooldown().evaluate(player);
     if (cooldown > 0) {
-      var nextCooldown = playerData.getLastUsed(id) + cooldown * 1000L;
-      var remainTime = Math.max(0, (nextCooldown - System.currentTimeMillis()) / 1000);
+      var remainTime =
+          remainingCooldownSeconds(
+              playerData.getLastUsed(id), cooldown, System.currentTimeMillis());
       plugin.debug(2, "- Cooldown remain: %d", remainTime);
       if (remainTime > 0) {
         plugin.msg(
