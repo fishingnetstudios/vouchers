@@ -4,6 +4,6 @@ default-use-message: Display the given messages when a player successfully uses 
 
 ***
 
-View the latest message configuration here: [https://raw.githubusercontent.com/anhcraft/Vouchers/refs/heads/main/plugin/src/main/resources/config/messages.yml](https://raw.githubusercontent.com/anhcraft/Vouchers/refs/heads/main/plugin/src/main/resources/config/messages.yml)
+View the latest [default messages.yml](https://raw.githubusercontent.com/fishingnetstudios/vouchers/main/plugin/src/main/resources/config/messages.yml).
 
 **Note**: Except ones that have explicit mention about PlaceholderAPI support, you can assume there is no support to the rest. Placeholder replacement is costly and should be minimized.

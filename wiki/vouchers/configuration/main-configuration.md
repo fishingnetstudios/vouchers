@@ -2,7 +2,7 @@
 
 ## Default configuration
 
-You can view the latest default `config.yml` here: [https://raw.githubusercontent.com/anhcraft/Vouchers/main/plugin/src/main/resources/config/config.yml](https://raw.githubusercontent.com/anhcraft/Vouchers/main/plugin/src/main/resources/config/config.yml)
+View the latest [default config.yml](https://raw.githubusercontent.com/fishingnetstudios/vouchers/main/plugin/src/main/resources/config/config.yml).
 
 ## Settings
 
