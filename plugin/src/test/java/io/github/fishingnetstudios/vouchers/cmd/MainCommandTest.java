@@ -48,6 +48,9 @@ class MainCommandTest {
     assertTrue(parses(source, "give Alex aid-kit"));
     assertTrue(parses(source, "give Alex aid-kit 0"));
     assertTrue(parses(source, "give Alex aid-kit 2 Steve"));
+    assertTrue(parses(source, "give Alex aid-kit 256 Steve"));
+    assertFalse(parses(source, "give Alex aid-kit 257"));
+    assertFalse(parses(source, "give Alex aid-kit 2147483647 Steve"));
     assertFalse(parses(source, "give Alex aid-kit -1"));
     assertFalse(parses(source, "give Alex"));
     assertFalse(parses(console(), "give Alex aid-kit"));

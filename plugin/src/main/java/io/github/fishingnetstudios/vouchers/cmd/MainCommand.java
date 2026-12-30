@@ -10,7 +10,6 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import io.github.fishingnetstudios.vouchers.Vouchers;
 import io.github.fishingnetstudios.vouchers.api.entity.Voucher;
-import io.github.fishingnetstudios.vouchers.util.ColorUtil;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
 import org.bukkit.Bukkit;
@@ -28,7 +27,7 @@ public final class MainCommand {
 
   public LiteralCommandNode<CommandSourceStack> build() {
     var amount =
-        Commands.argument("amount", IntegerArgumentType.integer(0))
+        Commands.argument("amount", IntegerArgumentType.integer(0, VoucherDelivery.MAX_AMOUNT))
             .suggests((ctx, builder) -> {
               for (int i = 1; i <= 5; i++) {
                 if (String.valueOf(i).startsWith(builder.getRemaining())) builder.suggest(i);
@@ -152,7 +151,10 @@ public final class MainCommand {
     sender.sendMessage(GREEN + "Voucher commands");
     if (sender.hasPermission("vouchers.list")) sender.sendMessage("/voucher list");
     if (sender.hasPermission("vouchers.give"))
-      sender.sendMessage("/voucher give <recipient> <voucher> [amount] [owner]");
+      sender.sendMessage(
+          "/voucher give <recipient> <voucher> [amount 0-"
+              + VoucherDelivery.MAX_AMOUNT
+              + "] [owner]");
     if (sender instanceof Player && sender.hasPermission("vouchers.set.exclusivity"))
       sender.sendMessage("/voucher set exclusivity [owner]");
     if (sender.hasPermission("vouchers.reset.cooldown"))
@@ -188,63 +190,16 @@ public final class MainCommand {
       sender.sendMessage(RED + "Voucher not found: " + voucherId);
       return 0;
     }
-    OfflinePlayer owner = exclusivePlayer;
-    boolean scheduled =
-        recipient
-            .getScheduler()
-            .execute(
-                plugin,
-                () -> deliver(sender, recipient, voucherId, voucher, amount, owner),
-                () -> plugin.reply(sender, RED + "Recipient disconnected"),
-                1);
-    if (!scheduled) sender.sendMessage(RED + "Recipient disconnected");
-    return scheduled ? 1 : 0;
-  }
-
-  private static void addToInventory(Player recipient, ItemStack item) {
-    for (ItemStack leftover : recipient.getInventory().addItem(item).values()) {
-      if (!leftover.isEmpty()) {
-        recipient.getWorld().dropItem(recipient.getLocation(), leftover);
-      }
-    }
-  }
-
-  private void deliver(
-      CommandSender sender,
-      Player recipient,
-      String voucherId,
-      Voucher voucher,
-      int amount,
-      OfflinePlayer exclusivePlayer) {
-    if (voucher.hasPhysicalId()) {
-      for (int i = 0; i < amount; i++) {
-        ItemStack itemStack = plugin.vouchersManager.buildVoucher(voucherId, voucher);
-        if (exclusivePlayer != null) {
-          itemStack =
-              plugin.vouchersManager.changeExclusivity(itemStack, exclusivePlayer.getUniqueId());
-        }
-        itemStack.setAmount(1);
-        addToInventory(recipient, itemStack);
-      }
-    } else {
-      ItemStack itemStack = plugin.vouchersManager.buildVoucher(voucherId, voucher);
-      if (exclusivePlayer != null) {
-        itemStack =
-            plugin.vouchersManager.changeExclusivity(itemStack, exclusivePlayer.getUniqueId());
-      }
-      itemStack.setAmount(amount);
-      addToInventory(recipient, itemStack);
-    }
-    plugin.reply(
-        sender,
-        GREEN
-            + "Given "
-            + amount
-            + " of "
-            + ColorUtil.colorize(voucher.getName())
-            + GREEN
-            + " to "
-            + recipient.getName());
+    var delivery =
+        new VoucherDelivery(
+            plugin,
+            sender,
+            recipient,
+            voucherId,
+            voucher,
+            amount,
+            exclusivePlayer == null ? null : exclusivePlayer.getUniqueId());
+    return delivery.schedule() ? 1 : 0;
   }
 
   private int setExclusivity(Player sender, String exclusivePlayerName) {
