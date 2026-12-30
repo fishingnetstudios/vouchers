@@ -13,6 +13,12 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
 public class RewardExecutor {
+  static final double DEFAULT_CHANCE = 1.0;
+
+  static boolean passesChance(double chance, double roll) {
+    return roll < chance;
+  }
+
   private static final Pattern CONDITION_TAG_PATTERN =
       Pattern.compile("\\[[a-z-]+(=[A-Za-z0-9-_.]*)?]");
   private final Vouchers plugin;
@@ -35,7 +41,7 @@ public class RewardExecutor {
       plugin.debug(2, "- After PlaceholderAPI-applied: %s", reward);
 
       boolean runAsPlayer = false;
-      double chance = 0.0;
+      double chance = DEFAULT_CHANCE;
       int delay = 0;
       String permission = null;
 
@@ -72,7 +78,7 @@ public class RewardExecutor {
             }
             try {
               chance = Double.parseDouble(args[1]);
-              if (chance < 0 || chance > 1) {
+              if (!Double.isFinite(chance) || chance < 0 || chance > 1) {
                 throwError(player, voucher.getName(), reward, tag);
                 continue outer;
               }
@@ -121,7 +127,7 @@ public class RewardExecutor {
         plugin.debug(2, "=> FAILED: Skipped due to no permission");
         continue;
       }
-      if (chance > 0 && ThreadLocalRandom.current().nextDouble() > chance) {
+      if (!passesChance(chance, ThreadLocalRandom.current().nextDouble())) {
         plugin.debug(2, "=> FAILED: Skipped due to unlucky");
         continue;
       }
