@@ -74,6 +74,16 @@ bytecode. The Paper dependency determines which server symbols compile.
   scoped to `org.bukkit.Material` constants and verify other enum lists remain
   visible. Regenerate `configdoc.json` and `dist/` locally without committing them.
 
+## Version bumps and releases
+
+- Use `Bump version x.y.z` to update the root, API and plugin POMs early.
+  Leave this commit untagged.
+- Use `Release version x.y.z` when releasing. Update all three POMs in that
+  commit if needed, then tag the same commit `vx.y.z` (for example, `v1.2.1`).
+  No separate bump commit is required.
+- When reviewing a release, flag a missing tag or a mismatch between the tag,
+  release commit and Maven version. Only create or push tags when requested.
+
 ## Verify the affected behavior
 
 - After editing Java sources or tests, run `mvn spotless:apply` from the
