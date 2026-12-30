@@ -3,7 +3,7 @@
 Set `custom-item-schema` on each voucher at the same level as `custom-item`. This setting tells Vouchers how to read the fields inside `custom-item`.
 
 * **LEGACY** is the default when you omit `custom-item-schema`. Existing vouchers can keep the format shown below.
-* **MODERN** uses a different set of fields. Set `custom-item-schema: MODERN` and follow the [modern item configuration reference](https://fishingnetstudios.github.io/vouchers/).
+* **MODERN** keeps pace with new Minecraft features and supports a wider range of item metadata. Set `custom-item-schema: MODERN` and follow the [Ghe wiki’s guides to configuring CustomItem](https://fishingnetstudios.gitbook.io/ghe/for-users/items) for the fields to use under `custom-item`.
 
 ## Legacy item
 
