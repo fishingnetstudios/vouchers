@@ -1,10 +1,17 @@
 # Custom Item
 
-This is a basic custom-item configuration
+Set `custom-item-schema` on each voucher at the same level as `custom-item`. This setting tells Vouchers how to read the fields inside `custom-item`.
+
+* **LEGACY** is the default when you omit `custom-item-schema`. Existing vouchers can keep the format shown below.
+* **MODERN** uses a different set of fields. Set `custom-item-schema: MODERN` and follow the [modern item configuration reference](https://fishingnetstudios.github.io/vouchers/).
+
+## Legacy item
+
+The example, fallback rules, and item metadata below apply to the legacy format.
 
 ```yaml
 exclusive-armor:
-  // other options...
+  custom-item-schema: LEGACY
   icon: ender_chest
   custom-item:
     material: EGG # Bukkit names (case-insensitive)
