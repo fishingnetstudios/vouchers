@@ -6,6 +6,7 @@
 ## Overview
 
 * [Features](overview/features.md)
+* [AI-assisted guide](overview/ai-assisted-guide.md)
 * [Commands](overview/commands.md)
 * [Permissions](overview/permissions.md)
 * [Placeholders](overview/placeholders.md)

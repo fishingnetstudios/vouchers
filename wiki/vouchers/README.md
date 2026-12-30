@@ -27,6 +27,8 @@ Vouchers is a Minecraft plugin for creating custom vouchers and consumable items
 
 Install Vouchers and PlaceholderAPI on your server. Review the [main configuration](configuration/main-configuration.md), then [create a voucher](configuration/voucher-configuration/README.md). Use [`/voucher give`](overview/commands.md) to give yourself a test item.
 
+To get help from an AI assistant, follow the [AI-assisted guide](overview/ai-assisted-guide.md) to connect it to this wiki.
+
 ## Community and sponsors
 
 Join the [Discord community](https://discord.gg/HRAEKapRwx) or visit [Build to Launch](https://buildtolaunch.org/join/6e18cb334baa1a40?k=referral).
