@@ -14,6 +14,12 @@ Vouchers is a modern Minecraft plugin for creating vouchers!
 - Offline player support
 - JSON logging
 
+## Requirements
+
+- Paper or Folia for Minecraft 1.21.4 or later
+- Java 21 or later, depending on your server version
+- [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/), even if you use no placeholders
+
 ## Wiki
 Visit the [wiki](https://fishingnetstudios.gitbook.io/vouchers/) to know how to use the plugin
 

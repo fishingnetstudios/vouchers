@@ -10,6 +10,12 @@ Vouchers is a Minecraft plugin for creating custom vouchers and consumable items
 * Manage cooldowns and usage limits for offline players.
 * Trace redemptions and rewards in [JSON logs](overview/logging.md).
 
+## Requirements
+
+* Paper or Folia for Minecraft 1.21.4 or later
+* Java 21 or later, depending on your server version
+* [PlaceholderAPI](https://www.spigotmc.org/resources/placeholderapi.6245/), even if you use no placeholders
+
 ## Download
 
 * [Spigot](https://spigotmc.org/resources/vouchers.112837)
