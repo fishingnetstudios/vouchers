@@ -112,7 +112,7 @@ public final class Vouchers extends JavaPlugin {
     vouchersManager = new VouchersManager(this);
     serverDataManager = new ServerDataManager(this);
     playerDataManager = new PlayerDataManager(this);
-    pluginLogger = new PluginLogger(new File(getDataFolder(), "logs"));
+    pluginLogger = new PluginLogger(new File(getDataFolder(), "logs"), getLogger());
 
     getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
 
@@ -172,7 +172,7 @@ public final class Vouchers extends JavaPlugin {
     Bukkit.getGlobalRegionScheduler().cancelTasks(this);
     if (playerDataManager != null) playerDataManager.terminate();
     if (serverDataManager != null) serverDataManager.terminate();
-    if (pluginLogger != null) pluginLogger.flush();
+    if (pluginLogger != null) pluginLogger.shutdown();
   }
 
   private record ConfigFiles(YamlNode main, YamlNode messages, YamlNode vouchers) {}
